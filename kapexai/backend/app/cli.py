@@ -3,6 +3,8 @@
     python -m app.cli "I want to export mangoes from India to Dubai"
     python -m app.cli --json "..."
     python -m app.cli --facts-only "..."    # planner + Comtrade only, no API key needed
+    python -m app.cli --questions "..."     # what /intake would ask
+    python -m app.cli --product rice --market uk "..."   # answer those questions
 """
 
 import argparse
@@ -10,9 +12,12 @@ import logging
 import sys
 from collections.abc import Mapping
 
+from app.catalog import COUNTRY_BY_KEY, PRODUCT_BY_KEY
 from app.fetchers import ComtradeFetcher
-from app.generator import ActionPathGenerator, LLMError, describe_intent
-from app.pipeline import Evidence, PlanningFailed, PlanPipeline, gather_facts
+from app.generator import describe_intent
+from app.intake import NOT_SURE, OTHER_PRODUCT, Answers, Intake
+from app.llm import LLMError
+from app.pipeline import Evidence, OutOfScope, PlanningFailed, default_pipeline, gather_facts
 from app.schemas import Fact, Plan
 from app.settings import load_env
 
@@ -31,6 +36,21 @@ def format_evidence(evidence: Evidence) -> str:
     lines += format_sources(evidence.facts) if evidence.facts else ["No facts fetched."]
     if evidence.gaps:
         lines += [""] + format_gaps(evidence.gaps)
+    return "\n".join(lines)
+
+
+def format_intake(intake: Intake) -> str:
+    if intake.status == "out_of_scope":
+        return f"Out of scope: {intake.message}"
+    u = intake.understood
+    lines = [f"Status: {intake.status}", f"Direction: {u.direction}",
+             f"Home: {u.home.name}{' (assumed)' if u.home_assumed else ''}",
+             f"Product: {f'{u.product.name} (HS {u.product.code})' if u.product else 'not recognised'}",
+             f"Counterpart: {u.counterpart.name if u.counterpart else 'none'}"]
+    for q in intake.questions:
+        flag = f"--{q.id}"
+        lines += ["", f"{q.text} ({'required' if q.required else 'optional'}, answer with {flag})",
+                  "  " + ", ".join(o.value for o in q.options)]
     return "\n".join(lines)
 
 
@@ -60,18 +80,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="print the Plan JSON")
     parser.add_argument("--facts-only", action="store_true",
                         help="stop after fetching facts; does not call Claude")
+    parser.add_argument("--questions", action="store_true", help="show what /intake would ask")
+    parser.add_argument("--product", choices=[*PRODUCT_BY_KEY, OTHER_PRODUCT])
+    parser.add_argument("--market", choices=[*COUNTRY_BY_KEY, NOT_SURE])
+    parser.add_argument("--home", choices=list(COUNTRY_BY_KEY))
+    parser.add_argument("--direction", choices=["export", "import"])
     parser.add_argument("-v", "--verbose", action="store_true", help="log what the verifier dropped")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
     load_env()
 
+    answers = Answers(product=args.product, market=args.market, home=args.home,
+                      direction=args.direction)
     if args.facts_only:
-        print(format_evidence(gather_facts(args.query, ComtradeFetcher())))
+        print(format_evidence(gather_facts(args.query, ComtradeFetcher(), answers)))
         return 0
 
-    pipeline = PlanPipeline(ComtradeFetcher(), ActionPathGenerator())
+    pipeline = default_pipeline()
     try:
-        result = pipeline.run(args.query)
+        if args.questions:
+            print(format_intake(pipeline.intake(args.query, answers)))
+            return 0
+        result = pipeline.run(args.query, answers)
+    except OutOfScope as e:
+        print(f"Out of scope: {e.reason}", file=sys.stderr)
+        return 1
     except (LLMError, PlanningFailed) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

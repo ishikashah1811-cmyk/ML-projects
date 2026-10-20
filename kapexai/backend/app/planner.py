@@ -33,6 +33,8 @@ class Intent:
     product: Product | None
     counterpart: Country | None
     """Target market for an export, supplier country for an import."""
+    home_assumed: bool = False
+    """True when the query never names the home country, so the default was used."""
 
 
 @dataclass(frozen=True)
@@ -45,8 +47,11 @@ class TradeQuery:
     focus_partner: Country | None = None
 
 
-def parse_query(query: str, default_home: Country = DEFAULT_HOME) -> Intent:
-    direction: Direction = "import" if _IMPORT_RE.search(query) else "export"
+def parse_query(query: str, default_home: Country = DEFAULT_HOME,
+                direction: Direction | None = None) -> Intent:
+    """Reads the query. `direction` overrides what the wording suggests."""
+    if direction is None:
+        direction = "import" if _IMPORT_RE.search(query) else "export"
     mentioned = find_countries(query)
 
     def preceded_by(pattern: re.Pattern) -> list[Country]:
@@ -55,16 +60,19 @@ def parse_query(query: str, default_home: Country = DEFAULT_HOME) -> Intent:
     from_countries = preceded_by(_FROM_RE)
     if direction == "export":
         # "exporting mangoes from Pakistan to the UAE": the "from" country is home.
-        home = from_countries[0] if from_countries else default_home
+        stated_home = from_countries[0] if from_countries else None
         candidates = [c for c, _ in mentioned]
     else:
         # "import cashews into the UK from Viet Nam": "into" is home, "from" is the supplier.
         into = preceded_by(_INTO_RE)
-        home = into[0] if into else default_home
+        stated_home = into[0] if into else None
         candidates = from_countries + [c for c, _ in mentioned]
 
+    home = stated_home or default_home
     counterpart = next((c for c in candidates if c != home), None)
-    return Intent(query, direction, home, find_product(query), counterpart)
+    # "Indian turmeric" names the home country without "from"; that is not an assumption.
+    assumed = stated_home is None and all(c != home for c, _ in mentioned)
+    return Intent(query, direction, home, find_product(query), counterpart, assumed)
 
 
 def trade_queries(intent: Intent) -> list[TradeQuery]:

@@ -9,15 +9,13 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 import anthropic
-import pydantic
 
 from app.draft import ActionPathDraft, PlanDraft
+from app.llm import DEFAULT_MODEL, parse_structured
 from app.planner import Intent
 from app.schemas import Fact
 
-DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_EFFORT = "medium"
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 SYSTEM_PROMPT = """\
 You are KapexAI, an affordable business and trade consultant for small businesses and \
@@ -46,14 +44,6 @@ with. Keep each description to one to three sentences.
 - You give business and trade guidance, not tax, customs or legal advice. Tell the user \
 when to confirm something with a professional rather than stating exact duties or rules.
 """
-
-
-class LLMError(RuntimeError):
-    """The model call failed. Retrying the same request will not help."""
-
-
-class BadDraftError(LLMError):
-    """The model answered, but the draft was unusable. Worth one more try."""
 
 
 class DraftGenerator(Protocol):
@@ -108,37 +98,13 @@ class ActionPathGenerator:
 
     def generate(self, intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
                  feedback: str | None = None) -> PlanDraft:
-        try:
-            response = self.client.beta.messages.parse(
-                model=self.model,
-                max_tokens=self.max_tokens,
-                system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": build_prompt(intent, facts, gaps, feedback)}],
-                output_format=ActionPathDraft,
-                output_config={"effort": self.effort},
-                # If a safety classifier declines, retry server-side on the recommended model.
-                fallbacks="default",
-                betas=[FALLBACK_BETA],
-            )
-        except pydantic.ValidationError as e:
-            raise BadDraftError(f"model output did not match the draft schema: {e}") from e
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
-            raise LLMError(f"Claude API rejected the credentials: {e.message}") from e
-        except anthropic.RateLimitError as e:
-            raise LLMError("Claude API rate limit reached, try again shortly") from e
-        except anthropic.APIStatusError as e:
-            raise LLMError(f"Claude API error {e.status_code}: {e.message}") from e
-        except anthropic.APIConnectionError as e:
-            raise LLMError("could not reach the Claude API") from e
-        except TypeError as e:
-            # Raised by the SDK when no API key, auth token or profile is configured.
-            raise LLMError(f"Claude API is not configured: {e}") from e
-
-        if response.stop_reason == "refusal":
-            raise LLMError("the model declined to write this plan")
-        if response.stop_reason == "max_tokens":
-            raise BadDraftError("the model ran out of output tokens before finishing the plan")
-        draft = response.parsed_output
-        if draft is None:
-            raise BadDraftError("the model returned no draft")
+        draft = parse_structured(
+            self.client,
+            model=self.model,
+            effort=self.effort,
+            max_tokens=self.max_tokens,
+            system=SYSTEM_PROMPT,
+            prompt=build_prompt(intent, facts, gaps, feedback),
+            output_format=ActionPathDraft,
+        )
         return PlanDraft.model_validate(draft.model_dump())

@@ -91,6 +91,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("south_africa", "South Africa", 710, ("south africa",)),
 )
 
+PRODUCT_BY_KEY = {p.key: p for p in PRODUCTS}
 COUNTRY_BY_KEY = {c.key: c for c in COUNTRIES}
 COUNTRY_BY_CODE = {c.comtrade_code: c for c in COUNTRIES}
 

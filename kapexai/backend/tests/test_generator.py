@@ -5,15 +5,8 @@ import httpx2
 import pytest
 
 from app.draft import PlanDraft
-from app.generator import (
-    DEFAULT_MODEL,
-    FALLBACK_BETA,
-    SYSTEM_PROMPT,
-    ActionPathGenerator,
-    BadDraftError,
-    LLMError,
-    build_prompt,
-)
+from app.generator import SYSTEM_PROMPT, ActionPathGenerator, build_prompt
+from app.llm import DEFAULT_MODEL, FALLBACK_BETA, BadOutputError, LLMError, RefusalError
 from app.planner import parse_query
 from app.schemas import Fact
 
@@ -99,25 +92,25 @@ def test_model_and_effort_can_be_overridden(monkeypatch):
     assert (body["model"], body["output_config"]["effort"]) == ("claude-sonnet-5-5", "high")
 
 
-def test_refusal_is_not_retryable():
+def test_refusal_is_its_own_error_and_not_retryable():
     body = message(None, stop_reason="refusal")
-    with pytest.raises(LLMError) as exc:
+    with pytest.raises(RefusalError) as exc:
         generator(body).generate(INTENT, FACTS, [])
-    assert not isinstance(exc.value, BadDraftError)
+    assert not isinstance(exc.value, BadOutputError)
 
 
 def test_output_that_breaks_schema_is_a_bad_draft():
-    with pytest.raises(BadDraftError):
+    with pytest.raises(BadOutputError):
         generator(message('{"title": "x"}')).generate(INTENT, FACTS, [])
 
 
 def test_truncated_output_is_a_bad_draft():
-    with pytest.raises(BadDraftError):
+    with pytest.raises(BadOutputError):
         generator(message(json.dumps(DRAFT)[:40], stop_reason="max_tokens")).generate(INTENT, FACTS, [])
 
 
 def test_no_text_is_a_bad_draft():
-    with pytest.raises(BadDraftError):
+    with pytest.raises(BadOutputError):
         generator(message(None)).generate(INTENT, FACTS, [])
 
 
@@ -126,7 +119,7 @@ def test_api_errors_are_not_retryable(status):
     body = {"type": "error", "error": {"type": "api_error", "message": "nope"}}
     with pytest.raises(LLMError) as exc:
         generator(body, status=status).generate(INTENT, FACTS, [])
-    assert not isinstance(exc.value, BadDraftError)
+    assert not isinstance(exc.value, BadOutputError)
 
 
 def test_prompt_without_facts_says_so():

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from app.draft import DraftStep, PlanDraft
 from app.fetchers import FactBook
+from app.guard import ScopeDecision
 from app.planner import TradeQuery
 
 # NOTE: all values below are made-up test data, not real trade figures.
@@ -41,3 +42,18 @@ class FakeGenerator:
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
+
+
+class FakeGuard:
+    """Says in or out of scope (or raises `error`), and records the queries it saw."""
+
+    def __init__(self, in_scope=True, reason="", error=None):
+        self.decision = ScopeDecision(in_scope=in_scope, reason=reason)
+        self.error = error
+        self.calls = []
+
+    def check(self, query):
+        self.calls.append(query)
+        if self.error is not None:
+            raise self.error
+        return self.decision

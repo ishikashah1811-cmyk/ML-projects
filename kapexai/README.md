@@ -9,12 +9,16 @@ The LLM never types a number from data. It writes `{fact_id}` placeholders, and 
 ## How a request flows
 
 ```
-query ──▶ planner ──▶ fetchers ──▶ generator ──▶ verifier ──▶ Plan JSON
-          words→codes  Facts f1..fn   Claude draft   drops what is
-          (catalog)    (Comtrade)     {f1} only      not backed by a fact
+query ──▶ guard ──▶ planner ──▶ fetchers ──▶ generator ──▶ verifier ──▶ Plan JSON
+          in scope?  words→codes  Facts f1..fn   Claude draft   drops what is
+                     + answers    (Comtrade)     {f1} only      not backed by a fact
 ```
 
+0. **Guard** (`app/guard.py`) runs one short, low-effort Claude check: is this a legal business or trade request? Off-topic and harmful requests (smuggling, sanctions evasion, counterfeits and so on) are stopped before anything is fetched, with a reason for the user. If the model refuses to look at a request, that counts as out of scope. Each query is checked once, and the answer is cached.
 1. **Planner** (`app/planner.py`, `app/catalog.py`) matches the product and countries in the query against fixed tables, so HS codes and country codes come from code, never from the LLM. If the product is not in the catalog, that becomes a gap rather than a guess.
+
+   **Questionnaire** (`app/intake.py`): `POST /intake` says what the planner understood and what to ask. The product question is required when the product is not in the catalog; "something else" is an allowed answer, and the plan then has no trade figures. The market and home-country questions are optional. Every option comes from the catalog, so an answer is always a code that data can be fetched for. Answers sent to `POST /plan` override what was read from the query.
+
 2. **Fetchers** (`app/fetchers/`) are the only code that creates `Fact`s. `ComtradeFetcher` asks the UN Comtrade preview API for the product's trade over the last four years and adds facts for the latest year: the total to all countries, the previous year's total, net weight, the top 5 partner countries, and the user's target market if it is not in the top 5. Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap.
 3. **Generator** (`app/generator.py`) sends Claude the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` through structured outputs.
 4. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
@@ -33,12 +37,15 @@ backend/
     schemas.py       Fact + Plan contract (frontend and backend both build against this)
     catalog.py       product → HS code, country → Comtrade code
     planner.py       query → Intent → TradeQuery list
+    intake.py        answers, questions, what we understood
+    guard.py         scope check (cached per query)
     fetchers/        FactBook (fact ids), ComtradeFetcher
     draft.py         what the LLM writes (looser than Plan, so slips can be repaired)
-    generator.py     Claude call (structured outputs, refusal fallback)
+    llm.py           shared Claude call: structured outputs, refusal fallback, errors
+    generator.py     action-path prompt
     verifier.py      draft + facts → Plan + VerificationReport
     pipeline.py      end to end
-    main.py          FastAPI: GET /health, POST /plan
+    main.py          FastAPI: GET /health, POST /intake, POST /plan
     cli.py           try one query from the terminal
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
@@ -62,7 +69,9 @@ python -m app.cli --facts-only "I want to export Alphonso mangoes from India to 
 cp .env.example .env                     # then put your key in .env (git-ignored)
 python -m app.cli "I want to export Alphonso mangoes from India to Dubai"
 python -m app.cli --json -v "..."        # Plan JSON; -v logs what the verifier dropped
-uvicorn app.main:app --reload            # POST /plan {"query": "..."}
+python -m app.cli --questions "export handmade widgets"          # what /intake would ask
+python -m app.cli --product rice --market uk "export my goods"   # answer those questions
+uvicorn app.main:app --reload            # POST /intake and POST /plan
 ```
 
 Frontend, in a second terminal:
@@ -83,9 +92,23 @@ Settings come from `backend/.env` or the shell; the shell wins. Get an API key f
 | `ANTHROPIC_API_KEY` | | Claude credentials |
 | `KAPEXAI_MODEL` | `claude-opus-5-5` | model for the generator |
 | `KAPEXAI_EFFORT` | `medium` | `low` / `medium` / `high` / `xhigh` / `max` |
+| `KAPEXAI_GUARD_MODEL` | `claude-opus-5-5` | model for the scope check |
+| `KAPEXAI_GUARD_EFFORT` | `low` | effort for the scope check |
 | `KAPEXAI_CORS_ORIGINS` | `http://localhost:3000` | comma-separated, for the frontend |
 
-`POST /plan` returns `Plan` JSON with status 200. It returns 422 for a bad query, 503 when Claude is unreachable or not configured, and 502 when no draft survives verification after the retry.
+### API
+
+Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional, and each field in it is optional:
+
+| field | values |
+|---|---|
+| `product` | a catalog product key such as `mango`, or `other` |
+| `market` | a country key such as `uae`, or `not_sure` |
+| `home` | a country key |
+| `direction` | `export` or `import` |
+
+- **`POST /intake`** returns `status` (`ready`, `needs_input` or `out_of_scope`), `message` (the reason when out of scope), `understood` (direction, home and whether it was assumed, product with its HS code, counterpart) and `questions`. Each question has an `id`, `text`, `required`, `options` (value and label) and a `default`. It fetches no data and writes no plan.
+- **`POST /plan`** returns `Plan` JSON. It returns 400 with the reason when the request is out of scope, 422 for a bad query or an unknown answer, 503 when Claude is unreachable or not configured, and 502 when no draft survives verification after the retry. It does not require answers: without them, an unknown product still gets a plan, with no trade figures.
 
 ## Build order
 
@@ -94,7 +117,7 @@ Settings come from `backend/.env` or the shell; the shell wins. Get an API key f
 3. Planner + one generator (action path) using only fetched facts (done)
 4. Verifier (done)
 5. Frontend renders Plan JSON (done)
-6. Guardrail + questionnaire
+6. Guardrail + questionnaire (backend done; the frontend does not ask the questions yet)
 7. More frameworks and fetchers
 8. Evals (30-50 question golden set)
 

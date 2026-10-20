@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from app.fetchers.base import FactBook, FetchError, TradeFetcher
 from app.generator import BadDraftError, DraftGenerator
 from app.planner import Intent, intent_gaps, parse_query, trade_queries
-from app.schemas import Plan
+from app.schemas import Fact, Plan
 from app.verifier import VerificationError, VerificationReport, verify
 
 log = logging.getLogger(__name__)
@@ -16,6 +16,29 @@ FETCH_FAILED_GAP = "Live trade figures from UN Comtrade (the source could not be
 
 class PlanningFailed(RuntimeError):
     """No verified plan could be produced."""
+
+
+@dataclass
+class Evidence:
+    """Everything the generator gets to work with: what we understood, facts and gaps."""
+
+    intent: Intent
+    facts: dict[str, Fact]
+    gaps: list[str]
+
+
+def gather_facts(query: str, fetcher: TradeFetcher) -> Evidence:
+    """Planner and fetchers only. Needs no LLM, so it can be tried without an API key."""
+    intent = parse_query(query)
+    book = FactBook()
+    gaps = intent_gaps(intent)
+    for trade_query in trade_queries(intent):
+        try:
+            gaps += fetcher.fetch(trade_query, book)
+        except FetchError as e:
+            log.warning("fetch failed: %s", e)
+            gaps.append(FETCH_FAILED_GAP)
+    return Evidence(intent, book.facts, gaps)
 
 
 @dataclass
@@ -32,16 +55,8 @@ class PlanPipeline:
         self.max_attempts = max_attempts
 
     def run(self, query: str) -> PlanResult:
-        intent = parse_query(query)
-        book = FactBook()
-        gaps = intent_gaps(intent)
-        for trade_query in trade_queries(intent):
-            try:
-                gaps += self.fetcher.fetch(trade_query, book)
-            except FetchError as e:
-                log.warning("fetch failed: %s", e)
-                gaps.append(FETCH_FAILED_GAP)
-        facts = book.facts
+        evidence = gather_facts(query, self.fetcher)
+        intent, facts, gaps = evidence.intent, evidence.facts, evidence.gaps
 
         feedback = None
         for attempt in range(1, self.max_attempts + 1):

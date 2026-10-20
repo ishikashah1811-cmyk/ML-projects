@@ -12,6 +12,7 @@ from app.fetchers import ComtradeFetcher
 from app.generator import ActionPathGenerator, LLMError
 from app.pipeline import PlanningFailed, PlanPipeline
 from app.schemas import Plan
+from app.settings import load_env
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ class PlanRequest(BaseModel):
 
 @lru_cache
 def get_pipeline() -> PlanPipeline:
+    load_env()
     return PlanPipeline(ComtradeFetcher(), ActionPathGenerator())
 
 

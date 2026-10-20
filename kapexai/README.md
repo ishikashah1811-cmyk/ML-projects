@@ -50,11 +50,16 @@ cd backend
 pip install -r requirements.txt
 pytest                                   # all offline
 
-export ANTHROPIC_API_KEY=...             # or `ant auth login`
+# No API key needed: what the planner understood and the live Comtrade facts
+python -m app.cli --facts-only "I want to export Alphonso mangoes from India to Dubai"
+
+cp .env.example .env                     # then put your key in .env (git-ignored)
 python -m app.cli "I want to export Alphonso mangoes from India to Dubai"
 python -m app.cli --json -v "..."        # Plan JSON; -v logs what the verifier dropped
 uvicorn app.main:app --reload            # POST /plan {"query": "..."}
 ```
+
+Settings come from `backend/.env` or the shell; the shell wins. Get an API key from the Claude Console under API keys.
 
 | Variable | Default | |
 |---|---|---|

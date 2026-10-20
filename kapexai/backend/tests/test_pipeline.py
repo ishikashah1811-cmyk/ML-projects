@@ -2,7 +2,7 @@ import pytest
 
 from app.fetchers import FetchError
 from app.generator import BadDraftError, LLMError
-from app.pipeline import FETCH_FAILED_GAP, PlanningFailed, PlanPipeline
+from app.pipeline import FETCH_FAILED_GAP, PlanningFailed, PlanPipeline, gather_facts
 from app.planner import PRODUCT_GAP
 from tests.fakes import FakeFetcher, FakeGenerator, good_draft
 
@@ -62,3 +62,10 @@ def test_api_failure_is_not_retried():
     with pytest.raises(LLMError):
         PlanPipeline(FakeFetcher(), gen).run("export mangoes")
     assert len(gen.calls) == 1
+
+
+def test_gather_facts_needs_no_generator():
+    evidence = gather_facts("export mangoes to Dubai", FakeFetcher(gaps=["Figures for Japan"]))
+    assert evidence.intent.counterpart.key == "uae"
+    assert list(evidence.facts) == ["f1"]
+    assert evidence.gaps == ["Figures for Japan"]

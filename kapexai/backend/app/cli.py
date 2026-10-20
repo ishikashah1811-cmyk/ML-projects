@@ -2,16 +2,36 @@
 
     python -m app.cli "I want to export mangoes from India to Dubai"
     python -m app.cli --json "..."
+    python -m app.cli --facts-only "..."    # planner + Comtrade only, no API key needed
 """
 
 import argparse
 import logging
 import sys
+from collections.abc import Mapping
 
 from app.fetchers import ComtradeFetcher
-from app.generator import ActionPathGenerator, LLMError
-from app.pipeline import PlanningFailed, PlanPipeline
-from app.schemas import Plan
+from app.generator import ActionPathGenerator, LLMError, describe_intent
+from app.pipeline import Evidence, PlanningFailed, PlanPipeline, gather_facts
+from app.schemas import Fact, Plan
+from app.settings import load_env
+
+
+def format_sources(facts: Mapping[str, Fact]) -> list[str]:
+    return ["Sources"] + [f"  {{{f.id}}} {f.label}: {f.display()}. {f.source_name}, {f.url}"
+                          for f in facts.values()]
+
+
+def format_gaps(gaps: list[str]) -> list[str]:
+    return ["We could not find reliable data for"] + [f"  - {item}" for item in gaps]
+
+
+def format_evidence(evidence: Evidence) -> str:
+    lines = ["Understood as", describe_intent(evidence.intent), ""]
+    lines += format_sources(evidence.facts) if evidence.facts else ["No facts fetched."]
+    if evidence.gaps:
+        lines += [""] + format_gaps(evidence.gaps)
+    return "\n".join(lines)
 
 
 def format_plan(plan: Plan) -> str:
@@ -27,14 +47,9 @@ def format_plan(plan: Plan) -> str:
             lines += [f"  - {plan.render(c.text)}" for c in group.claims]
         lines.append("")
     if plan.facts:
-        lines.append("Sources")
-        lines += [f"  {{{f.id}}} {f.label}: {f.display()}. {f.source_name}, {f.url}"
-                  for f in plan.facts.values()]
-        lines.append("")
+        lines += format_sources(plan.facts) + [""]
     if plan.insufficient_data:
-        lines.append("We could not find reliable data for")
-        lines += [f"  - {item}" for item in plan.insufficient_data]
-        lines.append("")
+        lines += format_gaps(plan.insufficient_data) + [""]
     lines += plan.disclaimers
     return "\n".join(lines)
 
@@ -43,9 +58,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate a KapexAI plan for one query.")
     parser.add_argument("query")
     parser.add_argument("--json", action="store_true", help="print the Plan JSON")
+    parser.add_argument("--facts-only", action="store_true",
+                        help="stop after fetching facts; does not call Claude")
     parser.add_argument("-v", "--verbose", action="store_true", help="log what the verifier dropped")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
+    load_env()
+
+    if args.facts_only:
+        print(format_evidence(gather_facts(args.query, ComtradeFetcher())))
+        return 0
 
     pipeline = PlanPipeline(ComtradeFetcher(), ActionPathGenerator())
     try:

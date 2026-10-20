@@ -37,6 +37,13 @@ DRAFT = {
 }
 
 
+@pytest.fixture(autouse=True)
+def default_settings(monkeypatch):
+    """A developer's shell settings must not change what these tests expect."""
+    monkeypatch.delenv("KAPEXAI_MODEL", raising=False)
+    monkeypatch.delenv("KAPEXAI_EFFORT", raising=False)
+
+
 def message(text: str | None, stop_reason: str = "end_turn") -> dict:
     content = [] if text is None else [{"type": "text", "text": text}]
     return {"id": "msg_test", "type": "message", "role": "assistant", "model": DEFAULT_MODEL,

@@ -12,15 +12,18 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.intake import Answers, Intake
+from app.intake import Intake
 from app.llm import LLMError
 from app.pipeline import OutOfScope, PlanningFailed, PlanPipeline, default_pipeline
+from app.planner import Answers, UnknownAnswer
+from app.reference import ReferenceUnavailable
 from app.schemas import Plan
 from app.settings import load_env
 
 log = logging.getLogger(__name__)
 
 UNAVAILABLE = "The plan generator is unavailable right now."
+NO_CODE_LISTS = "UN Comtrade could not be reached to look up product and country codes. Try again shortly."
 
 app = FastAPI(title="KapexAI", version="0.2.0")
 app.add_middleware(
@@ -53,8 +56,13 @@ def health() -> dict:
 def intake(request: PlanRequest, pipeline: PlanPipeline = Depends(get_pipeline)) -> Intake:
     try:
         return pipeline.intake(request.query, request.answers)
+    except UnknownAnswer as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except ReferenceUnavailable as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail=NO_CODE_LISTS) from e
     except LLMError as e:
-        log.error("scope check unavailable: %s", e)
+        log.error("request reader unavailable: %s", e)
         raise HTTPException(status_code=503, detail=UNAVAILABLE) from e
 
 
@@ -64,6 +72,11 @@ def create_plan(request: PlanRequest, pipeline: PlanPipeline = Depends(get_pipel
         return pipeline.run(request.query, request.answers).plan
     except OutOfScope as e:
         raise HTTPException(status_code=400, detail=e.reason) from e
+    except UnknownAnswer as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except ReferenceUnavailable as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail=NO_CODE_LISTS) from e
     except LLMError as e:
         log.error("plan generator unavailable: %s", e)
         raise HTTPException(status_code=503, detail=UNAVAILABLE) from e

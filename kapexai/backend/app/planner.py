@@ -1,40 +1,60 @@
-"""Planner: turns a free-text query into an Intent and the data fetches it needs.
+"""Planner: turns a reading of the query, plus the user's answers, into an Intent.
 
-Rule-based for now. Products and countries are matched against `catalog`, so every
-code comes from a table. Anything we cannot match is reported as a gap, never guessed.
+Every product and country comes from Comtrade's official lists (app/reference.py). What the
+reader wrote is only a lookup key; anything that does not match the lists is dropped and
+asked about, never guessed.
 """
 
-import re
 from dataclasses import dataclass
 from typing import Literal
 
-from app.catalog import COUNTRY_BY_KEY, Country, Product, find_countries, find_product
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.reader import Reading
+from app.reference import Country, Product, ReferenceData
 
 Direction = Literal["export", "import"]
 
-DEFAULT_HOME = COUNTRY_BY_KEY["india"]
+OTHER_PRODUCT = "other"
+NOT_SURE = "not_sure"
 
-_IMPORT_RE = re.compile(
-    r"\b(import|imports|imported|importing|importer|source from|sourcing from|buy from|bring in)\b",
-    re.IGNORECASE,
-)
-_FROM_RE = re.compile(r"\bfrom\s+(the\s+)?$", re.IGNORECASE)
-_INTO_RE = re.compile(r"\binto\s+(the\s+)?$", re.IGNORECASE)
+PRODUCT_GAP = "Trade figures for your product (we could not tell which product code it is)"
+HOME_GAP = "Trade figures for your country (tell us where your business is based)"
 
-PRODUCT_GAP = "Trade figures for your product (we could not match it to a product code yet)"
+
+class Answers(BaseModel):
+    """The user's answers to intake questions. Each one overrides what the query said."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    direction: Direction | None = None
+    product: str | None = Field(default=None,
+                                description=f"An HS code from the options, or '{OTHER_PRODUCT}'")
+    product_query: str | None = Field(default=None, max_length=200,
+                                      description="The product in the user's own words, to search again")
+    market: str | None = Field(default=None, description=f"A country key from the options, or '{NOT_SURE}'")
+    home: str | None = Field(default=None, description="A country key from the options")
+
+
+class UnknownAnswer(ValueError):
+    """An answer names a code that is not in Comtrade's lists."""
 
 
 @dataclass(frozen=True)
 class Intent:
     query: str
     direction: Direction
-    home: Country
+    home: Country | None
     """Where the user's business is. This is the Comtrade reporter."""
+    home_assumed: bool
+    """True when the query did not say, and the configured default home was used."""
     product: Product | None
     counterpart: Country | None
     """Target market for an export, supplier country for an import."""
-    home_assumed: bool = False
-    """True when the query never names the home country, so the default was used."""
+    product_candidates: tuple[Product, ...] = ()
+    """Several products fit about equally well: the user should pick one."""
+    product_declined: bool = False
+    """The user said their product is none of the options."""
 
 
 @dataclass(frozen=True)
@@ -47,40 +67,69 @@ class TradeQuery:
     focus_partner: Country | None = None
 
 
-def parse_query(query: str, default_home: Country = DEFAULT_HOME,
-                direction: Direction | None = None) -> Intent:
-    """Reads the query. `direction` overrides what the wording suggests."""
-    if direction is None:
-        direction = "import" if _IMPORT_RE.search(query) else "export"
-    mentioned = find_countries(query)
+def _country(ref: ReferenceData, key: str, what: str) -> Country:
+    country = ref.country(key)
+    if country is None:
+        raise UnknownAnswer(f"unknown {what} '{key}'")
+    return country
 
-    def preceded_by(pattern: re.Pattern) -> list[Country]:
-        return [c for c, m in mentioned if pattern.search(query[: m.start])]
 
-    from_countries = preceded_by(_FROM_RE)
-    if direction == "export":
-        # "exporting mangoes from Pakistan to the UAE": the "from" country is home.
-        stated_home = from_countries[0] if from_countries else None
-        candidates = [c for c, _ in mentioned]
+def build_intent(query: str, reading: Reading, ref: ReferenceData, answers: Answers | None = None,
+                 default_home: str | None = None) -> Intent:
+    answers = answers or Answers()
+
+    direction: Direction = answers.direction or (
+        reading.direction if reading.direction != "unknown" else "export")
+
+    if answers.home:
+        home, assumed = _country(ref, answers.home, "country"), False
+    elif reading.home_country and (home := ref.country(reading.home_country)):
+        assumed = False
+    elif default_home and (home := ref.country(default_home)):
+        assumed = True
     else:
-        # "import cashews into the UK from Viet Nam": "into" is home, "from" is the supplier.
-        into = preceded_by(_INTO_RE)
-        stated_home = into[0] if into else None
-        candidates = from_countries + [c for c, _ in mentioned]
+        home, assumed = None, False
 
-    home = stated_home or default_home
-    counterpart = next((c for c in candidates if c != home), None)
-    # "Indian turmeric" names the home country without "from"; that is not an assumption.
-    assumed = stated_home is None and all(c != home for c, _ in mentioned)
-    return Intent(query, direction, home, find_product(query), counterpart, assumed)
+    if answers.market == NOT_SURE:
+        counterpart = None
+    elif answers.market:
+        counterpart = _country(ref, answers.market, "country")
+    else:
+        counterpart = ref.country(reading.counterpart_country) if reading.counterpart_country else None
+    if counterpart is not None and counterpart == home:
+        counterpart = None
+
+    product, candidates, declined = None, (), False
+    if answers.product == OTHER_PRODUCT:
+        declined = True
+    elif answers.product:
+        product = ref.product(answers.product)
+        if product is None:
+            raise UnknownAnswer(f"unknown product code '{answers.product}'")
+    else:
+        # The user's own words win, then the reader's. The raw query is never searched: words
+        # like "trade" in "start a trade business" would match products by accident.
+        for text in (answers.product_query, reading.product):
+            if text:
+                match = ref.product_index.match(text)
+                if match.product or match.candidates:
+                    product, candidates = match.product, match.candidates
+                    break
+
+    return Intent(query, direction, home, assumed, product, counterpart, candidates, declined)
 
 
 def trade_queries(intent: Intent) -> list[TradeQuery]:
-    if intent.product is None:
+    if intent.product is None or intent.home is None:
         return []
     return [TradeQuery(intent.home, intent.direction, intent.product, intent.counterpart)]
 
 
 def intent_gaps(intent: Intent) -> list[str]:
     """What we already know we cannot back with data, before fetching anything."""
-    return [PRODUCT_GAP] if intent.product is None else []
+    gaps = []
+    if intent.product is None:
+        gaps.append(PRODUCT_GAP)
+    if intent.home is None:
+        gaps.append(HOME_GAP)
+    return gaps

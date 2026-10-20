@@ -1,112 +1,92 @@
-import pytest
-from pydantic import ValidationError
+from app.intake import questions_for, understood
+from app.planner import NOT_SURE, OTHER_PRODUCT, Answers, build_intent
+from app.reader import Reading
+from tests.fakes import REFERENCE
 
-from app.catalog import COUNTRY_BY_KEY
-from app.intake import NOT_SURE, OTHER_PRODUCT, Answers, questions_for, resolve, understood
+
+def reading(**fields) -> Reading:
+    base = {"in_scope": True, "reason": "", "direction": "export", "product": "",
+            "home_country": "", "counterpart_country": ""}
+    return Reading(**{**base, **fields})
+
+
+def ask(answers=None, default_home="IND", **fields):
+    intent = build_intent("q", reading(**fields), REFERENCE, answers, default_home)
+    return intent, questions_for(intent, REFERENCE, answers)
 
 
 def ids(questions):
-    return [(q.id, q.required) for q in questions]
+    return [(q.id, q.kind, q.required) for q in questions]
 
 
-# ---------- Answers ----------
-
-@pytest.mark.parametrize("field,value", [("product", "unobtainium"), ("market", "atlantis"),
-                                         ("home", "not_sure"), ("direction", "sideways")])
-def test_unknown_answers_rejected(field, value):
-    with pytest.raises(ValidationError):
-        Answers(**{field: value})
+def test_clear_request_needs_no_questions():
+    _, qs = ask(product="fresh mangoes", home_country="IND", counterpart_country="ARE")
+    assert qs == []
 
 
-def test_extra_answer_fields_rejected():
-    with pytest.raises(ValidationError):
-        Answers(colour="blue")
-
-
-# ---------- resolve ----------
-
-def test_no_answers_is_just_the_query():
-    intent = resolve("export mangoes to Dubai")
-    assert (intent.product.key, intent.counterpart.key, intent.home.key) == ("mango", "uae", "india")
-
-
-def test_answers_fill_in_what_the_query_lacks():
-    intent = resolve("I want to export my goods", Answers(product="rice", market="uk"))
-    assert (intent.product.key, intent.counterpart.key) == ("rice", "uk")
-
-
-def test_answers_override_the_query():
-    intent = resolve("export mangoes from India to Dubai", Answers(product="tea", home="sri_lanka"))
-    assert (intent.product.key, intent.home.key, intent.counterpart.key) == ("tea", "sri_lanka", "uae")
-    assert not intent.home_assumed
-
-
-def test_other_and_not_sure_mean_none():
-    intent = resolve("export mangoes to Dubai", Answers(product=OTHER_PRODUCT, market=NOT_SURE))
-    assert intent.product is None and intent.counterpart is None
-
-
-def test_direction_answer_changes_how_countries_are_read():
-    intent = resolve("cashew nuts and Vietnam", Answers(direction="import"))
-    assert intent.direction == "import" and intent.counterpart.key == "vietnam"
-
-
-def test_counterpart_equal_to_home_is_dropped():
-    intent = resolve("export mangoes to Dubai", Answers(home="uae"))
-    assert intent.home.key == "uae" and intent.counterpart is None
-
-
-# ---------- questions ----------
-
-def test_clear_query_needs_no_questions():
-    assert questions_for(resolve("export mangoes from India to Dubai")) == []
-
-
-def test_unknown_product_is_the_one_required_question():
-    qs = questions_for(resolve("export handmade widgets from India to Japan"))
-    assert ids(qs) == [("product", True)]
+def test_close_products_are_a_required_choice_from_the_official_list():
+    _, qs = ask(product="basmati rice", home_country="IND", counterpart_country="GBR")
+    assert ids(qs) == [("product", "choice", True)]
     values = [o.value for o in qs[0].options]
-    assert "mango" in values and values[-1] == OTHER_PRODUCT
+    assert values == ["100610", "100620", "100630", "100640", OTHER_PRODUCT]
+    assert qs[0].options[2].label == (
+        "Cereals; rice, semi-milled or wholly milled, whether or not polished or glazed (HS 100630)")
 
 
-def test_missing_market_and_assumed_home_are_optional():
-    qs = questions_for(resolve("export mangoes"))
-    assert ids(qs) == [("market", False), ("home", False)]
-    market, home = qs
+def test_unmatched_product_asks_for_a_description():
+    _, qs = ask(product="handmade widgets", home_country="IND", counterpart_country="JPN")
+    assert ids(qs) == [("product_query", "text", True)]
+    assert qs[0].options == []
+
+
+def test_assumed_home_is_optional_with_default():
+    _, qs = ask(product="fresh mangoes", counterpart_country="ARE")
+    (home,) = qs
+    assert (home.id, home.required, home.default) == ("home", False, "IND")
+    assert [o.label for o in home.options] == sorted(o.label for o in home.options)
+    assert "EUR" not in [o.value for o in home.options]  # groups are not countries
+
+
+def test_unknown_home_is_required():
+    _, qs = ask(product="fresh mangoes", counterpart_country="ARE", default_home=None)
+    assert ids(qs) == [("home", "choice", True)]
+
+
+def test_missing_market_is_optional_and_excludes_home():
+    _, qs = ask(product="fresh mangoes", home_country="IND")
+    (market,) = qs
+    assert (market.id, market.required, market.default) == ("market", False, NOT_SURE)
     assert market.text == "Which country do you want to sell to?"
-    assert market.default == NOT_SURE and "india" not in [o.value for o in market.options]
-    assert home.default == "india"
+    values = [o.value for o in market.options]
+    assert values[0] == NOT_SURE and "IND" not in values and "QAT" in values  # partners, not just reporters
 
 
 def test_import_asks_where_to_buy_from():
-    (market,) = [q for q in questions_for(resolve("import cashew nuts from abroad")) if q.id == "market"]
+    _, qs = ask(direction="import", product="cashew nuts", home_country="IND")
+    market = [q for q in qs if q.id == "market"][0]
     assert market.text == "Which country do you want to buy from?"
     assert "suppliers" in market.options[0].label
 
 
 def test_answered_questions_are_not_asked_again():
-    answers = Answers(product=OTHER_PRODUCT, market=NOT_SURE, home="india")
-    assert questions_for(resolve("export handmade widgets", answers), answers) == []
+    answers = Answers(product=OTHER_PRODUCT, market=NOT_SURE, home="IND")
+    _, qs = ask(answers, product="handmade widgets")
+    assert qs == []
 
 
-def test_home_named_in_query_is_not_assumed():
-    assert not resolve("export Indian turmeric").home_assumed
-    assert resolve("export turmeric").home_assumed
+def test_product_query_that_still_does_not_match_is_asked_again():
+    _, qs = ask(Answers(product_query="more widgets"), home_country="IND", counterpart_country="JPN")
+    assert ids(qs) == [("product_query", "text", True)]
 
 
-def test_country_options_are_sorted_by_name():
-    (home,) = [q for q in questions_for(resolve("export mangoes")) if q.id == "home"]
-    labels = [o.label for o in home.options]
-    assert labels == sorted(labels) and len(labels) == len(COUNTRY_BY_KEY)
+def test_understood():
+    intent, _ = ask(product="fresh mangoes", counterpart_country="ARE")
+    u = understood(intent)
+    assert (u.direction, u.home.key, u.home_assumed) == ("export", "IND", True)
+    assert (u.product.key, u.counterpart.name) == ("080450", "United Arab Emirates")
 
 
-def test_understood_describes_the_intent():
-    u = understood(resolve("export mangoes to Dubai"))
-    assert (u.direction, u.home.key, u.home_assumed) == ("export", "india", True)
-    assert (u.product.key, u.product.code) == ("mango", "080450")
-    assert u.counterpart.name == "United Arab Emirates"
-
-
-def test_understood_with_unknown_product():
-    u = understood(resolve("export handmade widgets from India"))
-    assert u.product is None and u.counterpart is None and u.home_assumed is False
+def test_understood_with_nothing_known():
+    intent, _ = ask(default_home=None)
+    u = understood(intent)
+    assert u.home is None and u.product is None and u.counterpart is None

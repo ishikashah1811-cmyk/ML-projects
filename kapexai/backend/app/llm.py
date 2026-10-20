@@ -1,4 +1,4 @@
-"""One structured Claude call, shared by the generator and the scope guard.
+"""One structured Claude call, shared by the request reader and the plan generator.
 
 Uses structured outputs (a Pydantic model as the output format), opts into server-side
 refusal fallback, and turns every failure into one of the errors below.

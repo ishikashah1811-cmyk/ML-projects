@@ -52,9 +52,10 @@ class DraftGenerator(Protocol):
 
 
 def describe_intent(intent: Intent) -> str:
-    lines = [f"Direction: {intent.direction}", f"User's home country: {intent.home.name}"]
+    home = intent.home.name if intent.home else "not known"
+    lines = [f"Direction: {intent.direction}", f"User's home country: {home}"]
     if intent.product is not None:
-        lines.append(f"Product: {intent.product.name} (HS code {intent.product.hs_code})")
+        lines.append(f"Product: {intent.product.description} (HS code {intent.product.code})")
     else:
         lines.append("Product: not matched to a product code")
     if intent.counterpart is not None:

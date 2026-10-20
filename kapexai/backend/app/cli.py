@@ -1,10 +1,11 @@
 """Try the pipeline from a terminal.
 
+    python -m app.cli --check-data                     # download Comtrade's code lists; no API key
+    python -m app.cli --facts-only "..."               # live Comtrade figures; no API key
+    python -m app.cli --questions "..."                # what /intake would ask
+    python -m app.cli --product 100630 --market GBR "..."   # answer those questions
     python -m app.cli "I want to export mangoes from India to Dubai"
     python -m app.cli --json "..."
-    python -m app.cli --facts-only "..."    # planner + Comtrade only, no API key needed
-    python -m app.cli --questions "..."     # what /intake would ask
-    python -m app.cli --product rice --market uk "..."   # answer those questions
 """
 
 import argparse
@@ -12,12 +13,12 @@ import logging
 import sys
 from collections.abc import Mapping
 
-from app.catalog import COUNTRY_BY_KEY, PRODUCT_BY_KEY
-from app.fetchers import ComtradeFetcher
 from app.generator import describe_intent
-from app.intake import NOT_SURE, OTHER_PRODUCT, Answers, Intake
+from app.intake import Intake
 from app.llm import LLMError
-from app.pipeline import Evidence, OutOfScope, PlanningFailed, default_pipeline, gather_facts
+from app.pipeline import Evidence, OutOfScope, PlanningFailed, default_pipeline
+from app.planner import NOT_SURE, OTHER_PRODUCT, Answers, UnknownAnswer
+from app.reference import ReferenceStore, ReferenceUnavailable
 from app.schemas import Fact, Plan
 from app.settings import load_env
 
@@ -33,6 +34,10 @@ def format_gaps(gaps: list[str]) -> list[str]:
 
 def format_evidence(evidence: Evidence) -> str:
     lines = ["Understood as", describe_intent(evidence.intent), ""]
+    if evidence.intent.product_candidates:
+        lines.append("Several products fit. Pick one with --product CODE:")
+        lines += [f"  {p.code}  {p.description}" for p in evidence.intent.product_candidates]
+        lines.append("")
     lines += format_sources(evidence.facts) if evidence.facts else ["No facts fetched."]
     if evidence.gaps:
         lines += [""] + format_gaps(evidence.gaps)
@@ -43,14 +48,34 @@ def format_intake(intake: Intake) -> str:
     if intake.status == "out_of_scope":
         return f"Out of scope: {intake.message}"
     u = intake.understood
-    lines = [f"Status: {intake.status}", f"Direction: {u.direction}",
-             f"Home: {u.home.name}{' (assumed)' if u.home_assumed else ''}",
-             f"Product: {f'{u.product.name} (HS {u.product.code})' if u.product else 'not recognised'}",
-             f"Counterpart: {u.counterpart.name if u.counterpart else 'none'}"]
+    home = f"{u.home.name} ({u.home.key}){' (assumed)' if u.home_assumed else ''}" if u.home else "not known"
+    lines = [f"Status: {intake.status}", f"Direction: {u.direction}", f"Home: {home}",
+             f"Product: {f'{u.product.name} (HS {u.product.key})' if u.product else 'not matched'}",
+             f"Counterpart: {f'{u.counterpart.name} ({u.counterpart.key})' if u.counterpart else 'none'}"]
     for q in intake.questions:
-        flag = f"--{q.id}"
-        lines += ["", f"{q.text} ({'required' if q.required else 'optional'}, answer with {flag})",
-                  "  " + ", ".join(o.value for o in q.options)]
+        flag = "--" + q.id.replace("_", "-")
+        lines += ["", f"{q.text} ({'required' if q.required else 'optional'}, answer with {flag})"]
+        if q.kind == "choice":
+            shown = q.options[:12]
+            lines += [f"  {o.value:<10} {o.label}" for o in shown]
+            if len(q.options) > len(shown):
+                lines.append(f"  ... and {len(q.options) - len(shown)} more")
+    return "\n".join(lines)
+
+
+def check_data() -> str:
+    data = ReferenceStore().get()
+    lines = [f"{len(data.products)} products, {len(data.reporters)} reporter and "
+             f"{len(data.partners)} partner countries loaded from UN Comtrade.", ""]
+    for text in ("fresh mangoes", "basmati rice", "cotton t-shirts"):
+        match = data.product_index.match(text)
+        found = [match.product] if match.product else list(match.candidates)
+        shown = "; ".join(f"{p.code} {p.description}" for p in found[:3]) or "no match"
+        lines.append(f"'{text}' -> {shown}")
+    for key in ("IND", "ARE", "GBR"):
+        country = data.country(key)
+        shown = f"{country.name} (Comtrade code {country.code})" if country else "not found"
+        lines.append(f"{key} -> {shown}")
     return "\n".join(lines)
 
 
@@ -76,28 +101,35 @@ def format_plan(plan: Plan) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate a KapexAI plan for one query.")
-    parser.add_argument("query")
+    parser.add_argument("query", nargs="?")
     parser.add_argument("--json", action="store_true", help="print the Plan JSON")
+    parser.add_argument("--check-data", action="store_true",
+                        help="download Comtrade's code lists and show a few lookups; no API key needed")
     parser.add_argument("--facts-only", action="store_true",
-                        help="stop after fetching facts; does not call Claude")
+                        help="stop after fetching facts; reads the query without Claude")
     parser.add_argument("--questions", action="store_true", help="show what /intake would ask")
-    parser.add_argument("--product", choices=[*PRODUCT_BY_KEY, OTHER_PRODUCT])
-    parser.add_argument("--market", choices=[*COUNTRY_BY_KEY, NOT_SURE])
-    parser.add_argument("--home", choices=list(COUNTRY_BY_KEY))
+    parser.add_argument("--product", help=f"an HS code from the questions, or '{OTHER_PRODUCT}'")
+    parser.add_argument("--product-query", help="describe the product in your own words")
+    parser.add_argument("--market", help=f"a country code from the questions (e.g. GBR), or '{NOT_SURE}'")
+    parser.add_argument("--home", help="a country code from the questions, e.g. IND")
     parser.add_argument("--direction", choices=["export", "import"])
     parser.add_argument("-v", "--verbose", action="store_true", help="log what the verifier dropped")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
     load_env()
 
-    answers = Answers(product=args.product, market=args.market, home=args.home,
-                      direction=args.direction)
-    if args.facts_only:
-        print(format_evidence(gather_facts(args.query, ComtradeFetcher(), answers)))
-        return 0
-
-    pipeline = default_pipeline()
     try:
+        if args.check_data:
+            print(check_data())
+            return 0
+        if not args.query:
+            parser.error("a query is required")
+        answers = Answers(product=args.product, product_query=args.product_query,
+                          market=args.market, home=args.home, direction=args.direction)
+        if args.facts_only:
+            print(format_evidence(default_pipeline(use_llm=False).facts(args.query, answers)))
+            return 0
+        pipeline = default_pipeline()
         if args.questions:
             print(format_intake(pipeline.intake(args.query, answers)))
             return 0
@@ -105,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     except OutOfScope as e:
         print(f"Out of scope: {e.reason}", file=sys.stderr)
         return 1
-    except (LLMError, PlanningFailed) as e:
+    except (UnknownAnswer, ReferenceUnavailable, LLMError, PlanningFailed) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     print(result.plan.model_dump_json(indent=2) if args.json else format_plan(result.plan))

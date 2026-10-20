@@ -1,0 +1,160 @@
+{
+ "_note": "Small extract in the shape of UN Comtrade's reference files, for tests only.",
+ "more": false,
+ "results": [
+  {
+   "id": "TOTAL",
+   "text": "TOTAL - Total of all HS commodities",
+   "parent": "TOT",
+   "isLeaf": "0",
+   "aggrLevel": 0
+  },
+  {
+   "id": "08",
+   "text": "08 - Fruit and nuts, edible; peel of citrus fruit or melons",
+   "parent": "TOTAL",
+   "isLeaf": "0",
+   "aggrLevel": 2
+  },
+  {
+   "id": "0804",
+   "text": "0804 - Fruit, edible; dates, figs, pineapples, avocados, guavas, mangoes and mangosteens, fresh or dried",
+   "parent": "08",
+   "isLeaf": "0",
+   "aggrLevel": 4
+  },
+  {
+   "id": "080410",
+   "text": "080410 - Fruit, edible; dates, fresh or dried",
+   "parent": "0804",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "080420",
+   "text": "080420 - Fruit, edible; figs, fresh or dried",
+   "parent": "0804",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "080430",
+   "text": "080430 - Fruit, edible; pineapples, fresh or dried",
+   "parent": "0804",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "080440",
+   "text": "080440 - Fruit, edible; avocados, fresh or dried",
+   "parent": "0804",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "080450",
+   "text": "080450 - Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
+   "parent": "0804",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "080131",
+   "text": "080131 - Nuts, edible; cashew nuts, fresh or dried, in shell",
+   "parent": "0801",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "080132",
+   "text": "080132 - Nuts, edible; cashew nuts, fresh or dried, shelled",
+   "parent": "0801",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "100610",
+   "text": "100610 - Cereals; rice in the husk (paddy or rough)",
+   "parent": "1006",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "100620",
+   "text": "100620 - Cereals; husked (brown) rice",
+   "parent": "1006",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "100630",
+   "text": "100630 - Cereals; rice, semi-milled or wholly milled, whether or not polished or glazed",
+   "parent": "1006",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "100640",
+   "text": "100640 - Cereals; broken rice",
+   "parent": "1006",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "090111",
+   "text": "090111 - Coffee; not roasted, not decaffeinated",
+   "parent": "0901",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "090121",
+   "text": "090121 - Coffee; roasted, not decaffeinated",
+   "parent": "0901",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "610910",
+   "text": "610910 - T-shirts, singlets and other vests; of cotton, knitted or crocheted",
+   "parent": "6109",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "610990",
+   "text": "610990 - T-shirts, singlets and other vests; of textile materials (other than cotton), knitted or crocheted",
+   "parent": "6109",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "520100",
+   "text": "520100 - Cotton; not carded or combed",
+   "parent": "5201",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "040900",
+   "text": "040900 - Natural honey",
+   "parent": "0409",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "030617",
+   "text": "030617 - Crustaceans; frozen, shrimps and prawns, other than cold-water, in shell or not",
+   "parent": "0306",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "070310",
+   "text": "070310 - Vegetables, alliaceous; onions and shallots, fresh or chilled",
+   "parent": "0703",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  }
+ ]
+}

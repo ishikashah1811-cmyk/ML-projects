@@ -2,70 +2,93 @@ import pytest
 
 from app import cli
 from app.llm import LLMError
-from app.pipeline import PlanPipeline
 from app.planner import PRODUCT_GAP
-from tests.fakes import FakeFetcher, FakeGenerator, FakeGuard, good_draft
+from app.reference import ReferenceUnavailable
+from tests.fakes import FakeReader, StaticReference, good_draft, pipeline
 
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     """No real Comtrade, no real Claude, no developer .env."""
-    monkeypatch.setattr(cli, "ComtradeFetcher", FakeFetcher)
     monkeypatch.setattr(cli, "load_env", lambda: None)
+    monkeypatch.setattr(cli, "ReferenceStore", StaticReference)
 
 
-def use(monkeypatch, *outcomes, guard=None):
-    fetcher = FakeFetcher()
-    monkeypatch.setattr(cli, "default_pipeline",
-                        lambda: PlanPipeline(fetcher, FakeGenerator(*outcomes), guard=guard or FakeGuard()))
-    return fetcher
+def use(monkeypatch, *outcomes, **kwargs):
+    p, fetcher, gen, reader = pipeline(*outcomes, **kwargs)
+    built = []
+
+    def fake_default_pipeline(*, use_llm=True):
+        built.append(use_llm)
+        if not use_llm:
+            p.reader = None
+        return p
+
+    monkeypatch.setattr(cli, "default_pipeline", fake_default_pipeline)
+    return built, fetcher, gen
 
 
-def no_pipeline():
-    raise AssertionError("--facts-only must not build the Claude pipeline")
-
-
-def test_facts_only_prints_facts_without_claude(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "default_pipeline", no_pipeline)
-    assert cli.main(["--facts-only", "export mangoes to Dubai"]) == 0
+def test_check_data_shows_lookups(capsys):
+    assert cli.main(["--check-data"]) == 0
     out = capsys.readouterr().out
+    assert "19 products" in out
+    assert "'fresh mangoes' -> 080450" in out
+    assert "ARE -> United Arab Emirates (Comtrade code 784)" in out
+
+
+def test_check_data_reports_when_comtrade_is_unreachable(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "ReferenceStore", lambda: StaticReference(error=ReferenceUnavailable("down")))
+    assert cli.main(["--check-data"]) == 1
+    assert "error: down" in capsys.readouterr().err
+
+
+def test_facts_only_never_builds_claude(monkeypatch, capsys):
+    built, fetcher, gen = use(monkeypatch)
+    assert cli.main(["--facts-only", "export mangoes to United Arab Emirates"]) == 0
+    out = capsys.readouterr().out
+    assert built == [False] and gen.calls == []
     assert "Target market: United Arab Emirates" in out
     assert "{f1} Test exports: 50 USD million (2024)" in out
 
 
 def test_facts_only_shows_gaps_for_unknown_product(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "default_pipeline", no_pipeline)
+    use(monkeypatch)
     assert cli.main(["--facts-only", "export handmade widgets"]) == 0
     out = capsys.readouterr().out
-    assert "No facts fetched." in out
-    assert PRODUCT_GAP in out
+    assert "No facts fetched." in out and PRODUCT_GAP in out
 
 
-def test_facts_only_uses_answer_flags(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "default_pipeline", no_pipeline)
-    assert cli.main(["--facts-only", "--product", "rice", "--market", "uk", "export my goods"]) == 0
-    out = capsys.readouterr().out
-    assert "Product: milled rice" in out and "Target market: United Kingdom" in out
+def test_answer_flags(monkeypatch, capsys):
+    _, fetcher, _ = use(monkeypatch)
+    assert cli.main(["--facts-only", "--product", "100630", "--market", "GBR", "export my goods"]) == 0
+    assert (fetcher.calls[0].product.code, fetcher.calls[0].focus_partner.key) == ("100630", "GBR")
+
+
+def test_unknown_answer_is_an_error(monkeypatch, capsys):
+    use(monkeypatch)
+    assert cli.main(["--facts-only", "--market", "ATL", "export mangoes"]) == 1
+    assert "unknown country 'ATL'" in capsys.readouterr().err
 
 
 def test_full_run_prints_rendered_plan(monkeypatch, capsys):
-    use(monkeypatch, good_draft())
-    assert cli.main(["export mangoes to Dubai"]) == 0
+    built, *_ = use(monkeypatch, good_draft())
+    assert cli.main(["export mangoes to United Arab Emirates"]) == 0
     out = capsys.readouterr().out
+    assert built == [True]
     assert "Exports were 50 USD million (2024)." in out
-    assert "{f1}" in out  # in the sources list, next to its value
 
 
-def test_questions_lists_what_to_ask(monkeypatch, capsys):
+def test_questions_lists_official_choices(monkeypatch, capsys):
     use(monkeypatch)
-    assert cli.main(["--questions", "export handmade widgets"]) == 0
+    assert cli.main(["--questions", "export basmati rice to United Kingdom"]) == 0
     out = capsys.readouterr().out
     assert "Status: needs_input" in out
-    assert "Which product is this about? (required, answer with --product)" in out
+    assert "Which of these is your product? (required, answer with --product)" in out
+    assert "100630" in out
 
 
 def test_out_of_scope_exits_non_zero(monkeypatch, capsys):
-    use(monkeypatch, guard=FakeGuard(in_scope=False, reason="We only plan businesses."))
+    use(monkeypatch, reader=FakeReader(in_scope=False, reason="We only plan businesses."))
     assert cli.main(["write me a poem"]) == 1
     assert "Out of scope: We only plan businesses." in capsys.readouterr().err
 
@@ -76,6 +99,14 @@ def test_generator_failure_exits_non_zero(monkeypatch, capsys):
     assert "error: no key" in capsys.readouterr().err
 
 
-def test_unknown_answer_is_rejected_by_argparse(capsys):
+def test_query_is_required_unless_checking_data(capsys):
     with pytest.raises(SystemExit):
-        cli.main(["--product", "unobtainium", "export it"])
+        cli.main([])
+
+
+def test_facts_only_lists_close_products_to_pick_from(monkeypatch, capsys):
+    use(monkeypatch)
+    assert cli.main(["--facts-only", "export basmati rice to United Kingdom"]) == 0
+    out = capsys.readouterr().out
+    assert "Several products fit. Pick one with --product CODE:" in out
+    assert "  100630  Cereals; rice, semi-milled or wholly milled" in out

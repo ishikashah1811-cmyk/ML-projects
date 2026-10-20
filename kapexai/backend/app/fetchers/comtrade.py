@@ -1,25 +1,28 @@
 """UN Comtrade fetcher: one product's annual trade, in total and by partner country.
 
-Uses the free public preview endpoint, which needs no key and returns at most 500 rows:
-https://comtradeapi.un.org/public/v1/preview/C/A/HS
+Without a key it uses the free public preview endpoint (at most 500 rows per call). With
+COMTRADE_API_KEY set it uses the subscription endpoint, which has higher limits; the key
+is sent as a header and never appears in a fact's URL. COMTRADE_DATA_URL overrides either.
 Values are kept exactly as Comtrade reports them: `primaryValue` in USD, `netWgt` in kg.
 """
 
 import json
+import os
 from collections.abc import Callable
 from datetime import datetime, timezone
 
 import httpx
 
-from app.catalog import COUNTRY_BY_CODE
 from app.fetchers.base import FactBook, FetchError
 from app.planner import TradeQuery
+from app.reference import NON_COUNTRY_CODES
 
 PREVIEW_URL = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
+KEYED_URL = "https://comtradeapi.un.org/data/v1/get/C/A/HS"
+KEY_HEADER = "Ocp-Apim-Subscription-Key"
 SOURCE_NAME = "UN Comtrade"
 WORLD = 0
-# Partner codes that are not countries: World, Bunkers, Free Zones, Special Categories, Areas n.e.s.
-NON_COUNTRY_PARTNERS = {WORLD, 837, 838, 839, 899}
+NON_COUNTRY_PARTNERS = NON_COUNTRY_CODES
 FLOW_CODES = {"export": "X", "import": "M"}
 QUOTE_KEYS = ("refYear", "reporterCode", "flowCode", "cmdCode", "partnerCode", "primaryValue", "netWgt")
 
@@ -61,22 +64,26 @@ class ComtradeFetcher:
         years: int = 4,
         top_n: int = 5,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        api_key: str | None = None,
+        url: str | None = None,
     ) -> None:
         self.client = client or httpx.Client(timeout=30)
         self.years = years
         self.top_n = top_n
         self.now = now
+        self.api_key = api_key if api_key is not None else os.environ.get("COMTRADE_API_KEY") or None
+        self.url = url or os.environ.get("COMTRADE_DATA_URL") or (KEYED_URL if self.api_key else PREVIEW_URL)
 
     def fetch(self, query: TradeQuery, book: FactBook) -> list[str]:
         retrieved_at = self.now()
         # Comtrade lags by a year or more, so ask for several recent years and use the latest.
         periods = [retrieved_at.year - i for i in range(1, self.years + 1)]
         url = httpx.URL(
-            PREVIEW_URL,
+            self.url,
             params={
-                "reporterCode": query.reporter.comtrade_code,
+                "reporterCode": query.reporter.code,
                 "period": ",".join(map(str, periods)),
-                "cmdCode": query.product.hs_code,
+                "cmdCode": query.product.code,
                 "flowCode": FLOW_CODES[query.flow],
                 "partner2Code": 0,
                 "customsCode": "C00",
@@ -90,7 +97,9 @@ class ComtradeFetcher:
             if year is not None and isinstance(partner, int):
                 by_year.setdefault(year, {})[partner] = row
 
-        what = f"{query.reporter.name}'s {query.flow}s of {query.product.name} (HS {query.product.hs_code})"
+        desc = query.product.description
+        product = f"{desc[:1].lower()}{desc[1:]} (HS {query.product.code})"
+        what = f"{query.reporter.name}'s {query.flow}s of {product}"
         prep = "to" if query.flow == "export" else "from"
         years_with_total = sorted((y for y, rows in by_year.items() if WORLD in rows), reverse=True)
         if not years_with_total:
@@ -131,8 +140,8 @@ class ComtradeFetcher:
 
         gaps = []
         focus = query.focus_partner
-        if focus is not None and all(r["partnerCode"] != focus.comtrade_code for r in top):
-            row = rows.get(focus.comtrade_code)
+        if focus is not None and all(r["partnerCode"] != focus.code for r in top):
+            row = rows.get(focus.code)
             if row is not None and _number(row, "primaryValue") is not None:
                 add(row, "primaryValue", f"Value of {what} {prep} {focus.name}", "USD", year)
             else:
@@ -141,7 +150,8 @@ class ComtradeFetcher:
 
     def _get(self, url: httpx.URL) -> list[dict]:
         try:
-            response = self.client.get(url)
+            headers = {KEY_HEADER: self.api_key} if self.api_key else {}
+            response = self.client.get(url, headers=headers)
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPError as e:
@@ -163,5 +173,4 @@ class ComtradeFetcher:
         desc = row.get("partnerDesc")
         if isinstance(desc, str) and desc.strip():
             return desc.strip()
-        country = COUNTRY_BY_CODE.get(row["partnerCode"])
-        return country.name if country else f"partner code {row['partnerCode']}"
+        return f"partner code {row['partnerCode']}"

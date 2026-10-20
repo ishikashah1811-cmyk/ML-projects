@@ -1,15 +1,63 @@
-"""Stand-ins for the fetcher and generator, shared by the pipeline and API tests."""
+"""Stand-ins for the reader, fetcher, generator and code lists, shared by the tests."""
 
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 from app.draft import DraftStep, PlanDraft
 from app.fetchers import FactBook
-from app.guard import ScopeDecision
+from app.pipeline import PlanPipeline
 from app.planner import TradeQuery
+from app.reader import Reading, RuleReader
+from app.reference import ReferenceData, parse_countries, parse_products
 
 # NOTE: all values below are made-up test data, not real trade figures.
 
 NOW = datetime(2026, 10, 20, tzinfo=timezone.utc)
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _load(name: str) -> object:
+    return json.loads((FIXTURES / "reference" / name).read_text())
+
+
+REFERENCE = ReferenceData(
+    parse_products(_load("HS.json")),
+    parse_countries(_load("Reporters.json"), "reporter"),
+    parse_countries(_load("partnerAreas.json"), "partner"),
+)
+
+
+class StaticReference:
+    """The fixture code lists, as if downloaded from Comtrade."""
+
+    def __init__(self, data: ReferenceData = REFERENCE, error: Exception | None = None):
+        self.data, self.error = data, error
+
+    def get(self) -> ReferenceData:
+        if self.error is not None:
+            raise self.error
+        return self.data
+
+
+class FakeReader:
+    """Reads like RuleReader over the fixture lists, with `fields` overriding the result.
+
+    Out of scope (or raising `error`) when told to. Records the queries it saw.
+    """
+
+    def __init__(self, in_scope=True, reason="", error=None, **fields):
+        self.in_scope, self.reason, self.error, self.fields = in_scope, reason, error, fields
+        self.calls = []
+
+    def read(self, query: str) -> Reading:
+        self.calls.append(query)
+        if self.error is not None:
+            raise self.error
+        if not self.in_scope:
+            return Reading(in_scope=False, reason=self.reason, direction="unknown", product="",
+                           home_country="", counterpart_country="")
+        return RuleReader(REFERENCE).read(query).model_copy(update=self.fields)
 
 
 class FakeFetcher:
@@ -44,16 +92,11 @@ class FakeGenerator:
         return outcome
 
 
-class FakeGuard:
-    """Says in or out of scope (or raises `error`), and records the queries it saw."""
-
-    def __init__(self, in_scope=True, reason="", error=None):
-        self.decision = ScopeDecision(in_scope=in_scope, reason=reason)
-        self.error = error
-        self.calls = []
-
-    def check(self, query):
-        self.calls.append(query)
-        if self.error is not None:
-            raise self.error
-        return self.decision
+def pipeline(*outcomes, fetcher=None, reader=None, reference=None, default_home="IND"):
+    """A PlanPipeline wired to fakes. Returns (pipeline, fetcher, generator, reader)."""
+    fetcher = fetcher or FakeFetcher()
+    generator = FakeGenerator(*outcomes)
+    reader = reader or FakeReader()
+    p = PlanPipeline(fetcher, generator, reader=reader, reference=reference or StaticReference(),
+                     default_home=default_home)
+    return p, fetcher, generator, reader

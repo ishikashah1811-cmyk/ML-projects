@@ -7,8 +7,10 @@ import pytest
 from app.draft import PlanDraft
 from app.generator import SYSTEM_PROMPT, ActionPathGenerator, build_prompt
 from app.llm import DEFAULT_MODEL, FALLBACK_BETA, BadOutputError, LLMError, RefusalError
-from app.planner import parse_query
+from app.planner import build_intent
+from app.reader import Reading
 from app.schemas import Fact
+from tests.fakes import REFERENCE
 
 # NOTE: all values below are made-up test data, not real trade figures.
 
@@ -17,7 +19,17 @@ FACTS = {
                source_name="UN Comtrade", url="https://example.com/a", data_period="2024",
                retrieved_at="2026-10-20T10:00:00Z"),
 }
-INTENT = parse_query("I want to export mangoes to Dubai")
+
+
+def reading(**fields) -> Reading:
+    base = {"in_scope": True, "reason": "", "direction": "export", "product": "",
+            "home_country": "", "counterpart_country": ""}
+    return Reading(**{**base, **fields})
+
+
+INTENT = build_intent("I want to export mangoes to Dubai",
+                      reading(product="fresh mangoes", counterpart_country="ARE"), REFERENCE,
+                      default_home="IND")
 DRAFT = {
     "title": "Mango exports to the UAE",
     "steps": [
@@ -123,7 +135,8 @@ def test_api_errors_are_not_retryable(status):
 
 
 def test_prompt_without_facts_says_so():
-    prompt = build_prompt(parse_query("export widgets"), {}, ["Trade figures"])
+    prompt = build_prompt(build_intent("export widgets", reading(product="widgets"), REFERENCE),
+                          {}, ["Trade figures"])
     assert "(none:" in prompt
     assert "Product: not matched to a product code" in prompt
 

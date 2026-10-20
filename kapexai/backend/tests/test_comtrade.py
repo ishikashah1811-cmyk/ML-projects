@@ -5,16 +5,23 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.catalog import COUNTRY_BY_KEY, PRODUCTS
 from app.fetchers import ComtradeFetcher, FactBook, FetchError
-from app.fetchers.comtrade import PREVIEW_URL
+from app.fetchers.comtrade import KEY_HEADER, KEYED_URL, PREVIEW_URL
 from app.planner import TradeQuery
+from tests.fakes import REFERENCE
 
 # NOTE: the fixture holds made-up numbers in UN Comtrade's response shape.
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "comtrade_mango_india.json").read_text())
 NOW = datetime(2026, 10, 20, 10, 0, tzinfo=timezone.utc)
-MANGO = next(p for p in PRODUCTS if p.key == "mango")
-INDIA, UAE, USA, JAPAN = (COUNTRY_BY_KEY[k] for k in ("india", "uae", "usa", "japan"))
+MANGO = REFERENCE.product("080450")
+INDIA, UAE, USA, JAPAN = (REFERENCE.country(k) for k in ("IND", "ARE", "USA", "JPN"))
+WHAT = "India's exports of fruit, edible; guavas, mangoes and mangosteens, fresh or dried (HS 080450)"
+
+
+@pytest.fixture(autouse=True)
+def no_comtrade_settings(monkeypatch):
+    monkeypatch.delenv("COMTRADE_API_KEY", raising=False)
+    monkeypatch.delenv("COMTRADE_DATA_URL", raising=False)
 
 
 def make_fetcher(handler, **kwargs) -> ComtradeFetcher:
@@ -57,9 +64,7 @@ def test_uses_latest_year_with_a_world_total():
     assert f1.value == 50000000.0
     assert f1.unit == "USD"
     assert f1.data_period == "2024"
-    assert f1.label == (
-        "Value of India's exports of guavas, mangoes and mangosteens (HS 080450) to all countries"
-    )
+    assert f1.label == f"Value of {WHAT} to all countries"
 
 
 def test_previous_year_and_weight_are_separate_raw_facts():
@@ -159,3 +164,28 @@ def test_network_failure_raises_fetch_error():
         raise httpx.ConnectError("no route", request=request)
     with pytest.raises(FetchError):
         run(handler)
+
+
+# ---------- endpoint and key ----------
+
+def test_without_key_uses_preview_and_sends_no_key_header():
+    seen = []
+    run(serve(FIXTURE, seen=seen))
+    assert str(seen[0].url).startswith(PREVIEW_URL)
+    assert KEY_HEADER not in seen[0].headers
+
+
+def test_with_key_uses_subscription_endpoint_and_header_but_url_has_no_key(monkeypatch):
+    monkeypatch.setenv("COMTRADE_API_KEY", "secret-123")
+    seen = []
+    facts, _ = run(serve(FIXTURE, seen=seen))
+    assert str(seen[0].url).startswith(KEYED_URL)
+    assert seen[0].headers[KEY_HEADER] == "secret-123"
+    assert all("secret-123" not in str(f.url) for f in facts.values())
+
+
+def test_data_url_can_be_overridden(monkeypatch):
+    monkeypatch.setenv("COMTRADE_DATA_URL", "https://mirror.example/C/A/HS")
+    seen = []
+    run(serve(FIXTURE, seen=seen))
+    assert str(seen[0].url).startswith("https://mirror.example/C/A/HS?")

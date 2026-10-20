@@ -3,8 +3,8 @@ from fastapi.testclient import TestClient
 
 from app.llm import LLMError
 from app.main import app, get_pipeline
-from app.pipeline import PlanPipeline
-from tests.fakes import FakeFetcher, FakeGenerator, FakeGuard, good_draft
+from app.reference import ReferenceUnavailable
+from tests.fakes import FakeReader, StaticReference, good_draft, pipeline
 
 
 @pytest.fixture
@@ -13,10 +13,9 @@ def client():
     app.dependency_overrides.clear()
 
 
-def use(*outcomes, guard=None) -> FakeFetcher:
-    fetcher = FakeFetcher()
-    pipeline = PlanPipeline(fetcher, FakeGenerator(*outcomes), guard=guard or FakeGuard())
-    app.dependency_overrides[get_pipeline] = lambda: pipeline
+def use(*outcomes, **kwargs):
+    p, fetcher, *_ = pipeline(*outcomes, **kwargs)
+    app.dependency_overrides[get_pipeline] = lambda: p
     return fetcher
 
 
@@ -26,10 +25,10 @@ def test_health(client):
 
 def test_plan_returns_plan_json(client):
     use(good_draft())
-    response = client.post("/plan", json={"query": "  export mangoes to Dubai  "})
+    response = client.post("/plan", json={"query": "  export mangoes to United Arab Emirates  "})
     assert response.status_code == 200
     body = response.json()
-    assert body["query"] == "export mangoes to Dubai"
+    assert body["query"] == "export mangoes to United Arab Emirates"
     assert body["steps"][0]["fact_ids"] == ["f1"]
     assert body["facts"]["f1"]["source_name"] == "Test"
     assert body["disclaimers"]
@@ -54,13 +53,18 @@ def test_planning_failure_is_502(client):
     assert client.post("/plan", json={"query": "export mangoes"}).status_code == 502
 
 
-# ---------- scope guard ----------
-
 def test_out_of_scope_plan_is_400_with_reason(client):
-    use(good_draft(), guard=FakeGuard(in_scope=False, reason="We plan businesses and trade."))
+    use(good_draft(), reader=FakeReader(in_scope=False, reason="We plan businesses and trade."))
     response = client.post("/plan", json={"query": "write me a poem"})
     assert response.status_code == 400
     assert response.json()["detail"] == "We plan businesses and trade."
+
+
+def test_missing_code_lists_are_503(client):
+    use(good_draft(), reference=StaticReference(error=ReferenceUnavailable("down")))
+    for path in ("/plan", "/intake"):
+        response = client.post(path, json={"query": "export mangoes"})
+        assert response.status_code == 503 and "Comtrade" in response.json()["detail"]
 
 
 # ---------- answers ----------
@@ -68,16 +72,17 @@ def test_out_of_scope_plan_is_400_with_reason(client):
 def test_plan_passes_answers_to_the_pipeline(client):
     fetcher = use(good_draft())
     response = client.post("/plan", json={"query": "I want to export my goods",
-                                          "answers": {"product": "rice", "market": "uk"}})
+                                          "answers": {"product": "100630", "market": "GBR"}})
     assert response.status_code == 200
-    assert (fetcher.calls[0].product.key, fetcher.calls[0].focus_partner.key) == ("rice", "uk")
+    assert (fetcher.calls[0].product.code, fetcher.calls[0].focus_partner.key) == ("100630", "GBR")
 
 
-@pytest.mark.parametrize("answers", [{"product": "unobtainium"}, {"market": "atlantis"}, {"colour": "blue"}])
+@pytest.mark.parametrize("answers", [{"product": "999999"}, {"market": "ATL"}, {"home": "XYZ"},
+                                     {"colour": "blue"}])
 def test_bad_answers_are_422(client, answers):
     use(good_draft())
-    response = client.post("/plan", json={"query": "export my goods", "answers": answers})
-    assert response.status_code == 422
+    for path in ("/plan", "/intake"):
+        assert client.post(path, json={"query": "export my goods", "answers": answers}).status_code == 422
 
 
 # ---------- /intake ----------
@@ -86,28 +91,36 @@ def test_intake_needs_input(client):
     use()
     body = client.post("/intake", json={"query": "export handmade widgets to Japan"}).json()
     assert body["status"] == "needs_input"
-    assert body["understood"]["counterpart"]["key"] == "japan"
+    assert body["understood"]["counterpart"]["key"] == "JPN"
+    (product,) = [q for q in body["questions"] if q["required"]]
+    assert (product["id"], product["kind"]) == ("product_query", "text")
+
+
+def test_intake_offers_official_choices(client):
+    use()
+    body = client.post("/intake", json={"query": "export basmati rice to United Kingdom"}).json()
     (product,) = [q for q in body["questions"] if q["id"] == "product"]
-    assert product["required"] is True and product["options"][-1]["value"] == "other"
+    assert [o["value"] for o in product["options"]] == ["100610", "100620", "100630", "100640", "other"]
 
 
 def test_intake_ready_after_answers(client):
     use()
-    body = client.post("/intake", json={"query": "export handmade widgets to Japan",
-                                        "answers": {"product": "other", "home": "india"}}).json()
+    body = client.post("/intake", json={"query": "export basmati rice to Japan",
+                                        "answers": {"product": "100630", "home": "IND"}}).json()
     assert body["status"] == "ready"
     assert body["questions"] == []
+    assert body["understood"]["product"]["key"] == "100630"
 
 
 def test_intake_out_of_scope(client):
-    use(guard=FakeGuard(in_scope=False, reason="We plan businesses and trade."))
+    use(reader=FakeReader(in_scope=False, reason="We plan businesses and trade."))
     body = client.post("/intake", json={"query": "write me a poem"}).json()
     assert (body["status"], body["message"], body["questions"]) == (
         "out_of_scope", "We plan businesses and trade.", [])
 
 
 def test_intake_when_claude_is_unavailable_is_503(client):
-    use(guard=FakeGuard(error=LLMError("no key")))
+    use(reader=FakeReader(error=LLMError("no key")))
     response = client.post("/intake", json={"query": "export mangoes"})
     assert response.status_code == 503
     assert "no key" not in response.text

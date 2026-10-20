@@ -1,0 +1,124 @@
+{
+ "_note": "Small extract in the shape of UN Comtrade's reference files, for tests only.",
+ "more": false,
+ "results": [
+  {
+   "id": 699,
+   "text": "India",
+   "reporterCode": 699,
+   "reporterDesc": "India",
+   "reporterNote": "India",
+   "reporterCodeIsoAlpha2": "IN",
+   "reporterCodeIsoAlpha3": "IND",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 586,
+   "text": "Pakistan",
+   "reporterCode": 586,
+   "reporterDesc": "Pakistan",
+   "reporterNote": "Pakistan",
+   "reporterCodeIsoAlpha2": "PK",
+   "reporterCodeIsoAlpha3": "PAK",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 784,
+   "text": "United Arab Emirates",
+   "reporterCode": 784,
+   "reporterDesc": "United Arab Emirates",
+   "reporterNote": "United Arab Emirates",
+   "reporterCodeIsoAlpha2": "AE",
+   "reporterCodeIsoAlpha3": "ARE",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 826,
+   "text": "United Kingdom",
+   "reporterCode": 826,
+   "reporterDesc": "United Kingdom",
+   "reporterNote": "United Kingdom",
+   "reporterCodeIsoAlpha2": "GB",
+   "reporterCodeIsoAlpha3": "GBR",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 842,
+   "text": "USA",
+   "reporterCode": 842,
+   "reporterDesc": "USA",
+   "reporterNote": "USA",
+   "reporterCodeIsoAlpha2": "US",
+   "reporterCodeIsoAlpha3": "USA",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 392,
+   "text": "Japan",
+   "reporterCode": 392,
+   "reporterDesc": "Japan",
+   "reporterNote": "Japan",
+   "reporterCodeIsoAlpha2": "JP",
+   "reporterCodeIsoAlpha3": "JPN",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 704,
+   "text": "Viet Nam",
+   "reporterCode": 704,
+   "reporterDesc": "Viet Nam",
+   "reporterNote": "Viet Nam",
+   "reporterCodeIsoAlpha2": "VN",
+   "reporterCodeIsoAlpha3": "VNM",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 682,
+   "text": "Saudi Arabia",
+   "reporterCode": 682,
+   "reporterDesc": "Saudi Arabia",
+   "reporterNote": "Saudi Arabia",
+   "reporterCodeIsoAlpha2": "SA",
+   "reporterCodeIsoAlpha3": "SAU",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 144,
+   "text": "Sri Lanka",
+   "reporterCode": 144,
+   "reporterDesc": "Sri Lanka",
+   "reporterNote": "Sri Lanka",
+   "reporterCodeIsoAlpha2": "LK",
+   "reporterCodeIsoAlpha3": "LKA",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 97,
+   "text": "EU",
+   "reporterCode": 97,
+   "reporterDesc": "EU",
+   "reporterCodeIsoAlpha2": "EU",
+   "reporterCodeIsoAlpha3": "EUR",
+   "isGroup": true
+  },
+  {
+   "id": 736,
+   "text": "Fmr Sudan",
+   "reporterCode": 736,
+   "reporterDesc": "Fmr Sudan",
+   "reporterCodeIsoAlpha2": "SD",
+   "reporterCodeIsoAlpha3": "SDN",
+   "entryExpiredDate": "2011-06-30T00:00:00",
+   "isGroup": false
+  }
+ ]
+}

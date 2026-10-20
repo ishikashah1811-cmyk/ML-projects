@@ -1,87 +1,113 @@
 import pytest
 
-from app.catalog import COUNTRY_BY_KEY, find_countries, find_product
-from app.planner import PRODUCT_GAP, TradeQuery, intent_gaps, parse_query, trade_queries
-
-INDIA = COUNTRY_BY_KEY["india"]
-UAE = COUNTRY_BY_KEY["uae"]
-
-
-# ---------- catalog ----------
-
-@pytest.mark.parametrize(
-    "text,key",
-    [("I grow Alphonso mangoes", "mango"), ("basmati rice to Iran", "rice"),
-     ("whole black pepper", "black_pepper"), ("cotton T-shirts", "cotton_tshirt"),
-     ("Kaju processing unit", "cashew")],
+from app.planner import (
+    HOME_GAP,
+    NOT_SURE,
+    OTHER_PRODUCT,
+    PRODUCT_GAP,
+    Answers,
+    TradeQuery,
+    UnknownAnswer,
+    build_intent,
+    intent_gaps,
+    trade_queries,
 )
-def test_find_product(text, key):
-    assert find_product(text).key == key
+from app.reader import Reading
+from tests.fakes import REFERENCE
 
 
-@pytest.mark.parametrize("text", ["the price is right", "a steady team", "bell peppers", ""])
-def test_find_product_needs_whole_words(text):
-    assert find_product(text) is None
+def reading(**fields) -> Reading:
+    base = {"in_scope": True, "reason": "", "direction": "export", "product": "",
+            "home_country": "", "counterpart_country": ""}
+    return Reading(**{**base, **fields})
 
 
-def test_longest_alias_wins():
-    # "basmati rice" and "rice" are the same product; "black pepper" must not lose to nothing
-    assert find_product("non-basmati rice").key == "rice"
-    assert find_product("black pepper and peppercorns").key == "black_pepper"
+def intent(answers=None, default_home="IND", **fields):
+    return build_intent("the query", reading(**fields), REFERENCE, answers, default_home)
 
 
-def test_find_countries_in_order_of_mention():
-    found = [c.key for c, _ in find_countries("Ship from Kerala via Dubai to London and Doha")]
-    assert found == ["uae", "uk", "qatar"]
+# ---------- what the reader said ----------
+
+def test_reading_is_looked_up_in_the_official_lists():
+    i = intent(product="fresh mangoes", counterpart_country="ARE", home_country="PAK")
+    assert (i.product.code, i.counterpart.name, i.home.name) == ("080450", "United Arab Emirates", "Pakistan")
+    assert not i.home_assumed
 
 
-def test_country_alias_is_not_matched_inside_words():
-    assert find_countries("a woman in a showroom") == []
+def test_unknown_codes_from_the_reader_are_dropped_not_guessed():
+    i = intent(product="fresh mangoes", counterpart_country="XYZ", home_country="ATL", default_home=None)
+    assert i.counterpart is None and i.home is None
 
 
-# ---------- parse_query ----------
-
-def test_export_to_city_defaults_home_to_india():
-    intent = parse_query("I want to start a mango export business to Dubai")
-    assert intent.direction == "export"
-    assert intent.home == INDIA
-    assert intent.counterpart == UAE
-    assert intent.product.hs_code == "080450"
+def test_default_home_is_used_and_marked_assumed():
+    i = intent(product="fresh mangoes")
+    assert i.home.key == "IND" and i.home_assumed
 
 
-def test_export_from_named_country():
-    intent = parse_query("Exporting basmati rice from Pakistan to the UK")
-    assert intent.home.key == "pakistan"
-    assert intent.counterpart.key == "uk"
+def test_no_default_home_means_unknown_home():
+    i = intent(product="fresh mangoes", default_home=None)
+    assert i.home is None and not i.home_assumed
 
 
-def test_export_with_only_home_country_has_no_counterpart():
-    intent = parse_query("How do I export Indian turmeric?")
-    assert intent.home == INDIA
-    assert intent.counterpart is None
+def test_unknown_direction_defaults_to_export():
+    assert intent(direction="unknown").direction == "export"
 
 
-def test_import_from_supplier():
-    intent = parse_query("I want to import cashew nuts from Vietnam")
-    assert intent.direction == "import"
-    assert intent.home == INDIA
-    assert intent.counterpart.key == "vietnam"
+def test_counterpart_same_as_home_is_dropped():
+    assert intent(home_country="IND", counterpart_country="IND").counterpart is None
 
 
-def test_import_into_named_home():
-    intent = parse_query("Importing tea into the UK from India")
-    assert intent.home.key == "uk"
-    assert intent.counterpart == INDIA
+def test_close_products_become_candidates():
+    i = intent(product="basmati rice")
+    assert i.product is None
+    assert [p.code for p in i.product_candidates] == ["100610", "100620", "100630", "100640"]
 
 
-def test_unknown_product_is_a_gap_not_a_guess():
-    intent = parse_query("I want to export handmade widgets to Japan")
-    assert intent.product is None
-    assert trade_queries(intent) == []
-    assert intent_gaps(intent) == [PRODUCT_GAP]
+def test_no_product_named_means_none_and_no_search_of_the_raw_query():
+    i = build_intent("I want to export mangoes", reading(product=""), REFERENCE)
+    assert i.product is None and i.product_candidates == ()
 
 
-def test_trade_queries_for_known_product():
-    intent = parse_query("export mangoes to Dubai")
-    assert trade_queries(intent) == [TradeQuery(INDIA, "export", intent.product, UAE)]
-    assert intent_gaps(intent) == []
+# ---------- answers ----------
+
+def test_answers_override_the_reading():
+    answers = Answers(product="100630", market="GBR", home="LKA", direction="import")
+    i = intent(answers, product="fresh mangoes", counterpart_country="ARE")
+    assert (i.product.code, i.counterpart.key, i.home.key, i.direction) == ("100630", "GBR", "LKA", "import")
+    assert not i.home_assumed
+
+
+def test_product_query_answer_is_searched():
+    i = intent(Answers(product_query="milled rice"))
+    assert i.product.code == "100630"
+
+
+def test_other_and_not_sure():
+    answers = Answers(product=OTHER_PRODUCT, market=NOT_SURE)
+    i = intent(answers, product="fresh mangoes", counterpart_country="ARE")
+    assert i.product is None and i.product_declined and i.counterpart is None
+
+
+@pytest.mark.parametrize("answers", [Answers(product="999999"), Answers(market="ATL"), Answers(home="XYZ")])
+def test_answers_must_be_in_the_official_lists(answers):
+    with pytest.raises(UnknownAnswer):
+        intent(answers)
+
+
+def test_answers_reject_unknown_fields():
+    with pytest.raises(ValueError):
+        Answers(colour="blue")
+
+
+# ---------- what to fetch ----------
+
+def test_trade_query_needs_product_and_home():
+    i = intent(product="fresh mangoes", counterpart_country="ARE")
+    assert trade_queries(i) == [TradeQuery(i.home, "export", i.product, i.counterpart)]
+    assert intent_gaps(i) == []
+
+
+def test_gaps_when_product_or_home_missing():
+    i = intent(default_home=None)
+    assert trade_queries(i) == []
+    assert intent_gaps(i) == [PRODUCT_GAP, HOME_GAP]

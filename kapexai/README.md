@@ -6,28 +6,59 @@ Affordable business and trade consultant. Describe an idea, get a visual, step-b
 
 The LLM never types a number from data. It writes `{fact_id}` placeholders, and code swaps in the real value from a fetched `Fact`. The verifier drops anything that does not map to a fact.
 
+Nothing is hardcoded:
+- Product codes and countries come from UN Comtrade's official lists, downloaded at runtime.
+- Trade figures come from the Comtrade API.
+- Keys, URLs and defaults come from `backend/.env`.
+
+## External APIs
+
+| API | Used for | Key |
+|---|---|---|
+| Anthropic (Claude) | reading the request, writing the plan | `ANTHROPIC_API_KEY`, required for plans |
+| UN Comtrade data API | trade values and weights, by partner country | none (free preview); `COMTRADE_API_KEY` raises the limits |
+| UN Comtrade reference files | official HS product codes, reporter and partner countries | none |
+
 ## How a request flows
 
 ```
-query ──▶ guard ──▶ planner ──▶ fetchers ──▶ generator ──▶ verifier ──▶ Plan JSON
-          in scope?  words→codes  Facts f1..fn   Claude draft   drops what is
-                     + answers    (Comtrade)     {f1} only      not backed by a fact
+query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator ──▶ verifier ──▶ Plan JSON
+          Claude:     names→codes   Facts f1..fn   Claude draft   drops what is
+          in scope?   via Comtrade  (Comtrade)     {f1} only      not backed by a fact
+          what/where? lists+answers
 ```
 
-0. **Guard** (`app/guard.py`) runs one short, low-effort Claude check: is this a legal business or trade request? Off-topic and harmful requests (smuggling, sanctions evasion, counterfeits and so on) are stopped before anything is fetched, with a reason for the user. If the model refuses to look at a request, that counts as out of scope. Each query is checked once, and the answer is cached.
-1. **Planner** (`app/planner.py`, `app/catalog.py`) matches the product and countries in the query against fixed tables, so HS codes and country codes come from code, never from the LLM. If the product is not in the catalog, that becomes a gap rather than a guess.
+0. **Reader** (`app/reader.py`) makes one short, low-effort Claude call before anything is fetched:
+   - **Scope:** is this a legal business or trade request? Off-topic and harmful requests (smuggling, sanctions evasion, counterfeits and so on) are stopped here, with a reason for the user. If the model refuses even to read a request, that counts as out of scope.
+   - **Reading:** what the request means. Export or import, the product in plain words, and the home and target countries as ISO codes ("Dubai" becomes ARE).
+   - Each query is read once, and the reading is cached.
+   - Without Claude (`--facts-only`), `RuleReader` matches official country names in the text instead.
+1. **Reference lists** (`app/reference.py`) are Comtrade's official HS product codes and country lists. They are downloaded on first use and cached in `backend/.cache` for a week. If Comtrade is down, an older cached copy is used.
+   - The product search compares the user's words with the official descriptions. Rarer words count for more, and common words such as "fresh" can never pick a product on their own.
+2. **Planner** (`app/planner.py`) looks up what the reader wrote in those lists.
+   - A code that is not in the lists is dropped, never guessed.
+   - When several products fit about equally well, they become choices for the user.
+   - The home country comes from the request, the user's answer or `KAPEXAI_DEFAULT_HOME`, in that order.
 
-   **Questionnaire** (`app/intake.py`): `POST /intake` says what the planner understood and what to ask. The product question is required when the product is not in the catalog; "something else" is an allowed answer, and the plan then has no trade figures. The market and home-country questions are optional. Every option comes from the catalog, so an answer is always a code that data can be fetched for. Answers sent to `POST /plan` override what was read from the query.
+   **Questionnaire** (`app/intake.py`): `POST /intake` says what was understood and what to ask.
+   - The product is required. The user picks it from the official close matches, describes it again when nothing matched, or says "none of these" (the plan then has no trade figures).
+   - The home country is required when unknown, and optional when it was only assumed.
+   - The target market is optional.
+   - Every option comes from Comtrade's lists. Answers sent to `POST /plan` override the reading.
+3. **Fetchers** (`app/fetchers/`) are the only code that creates `Fact`s. `ComtradeFetcher` asks Comtrade for the product's trade over the last four years, then adds facts for the latest year:
+   - the total to all countries, and the previous year's total
+   - net weight
+   - the top 5 partner countries, and the user's target market if it is not among them
 
-2. **Fetchers** (`app/fetchers/`) are the only code that creates `Fact`s. `ComtradeFetcher` asks the UN Comtrade preview API for the product's trade over the last four years and adds facts for the latest year: the total to all countries, the previous year's total, net weight, the top 5 partner countries, and the user's target market if it is not in the top 5. Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap.
-3. **Generator** (`app/generator.py`) sends Claude the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` through structured outputs.
-4. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
+   Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap.
+4. **Generator** (`app/generator.py`) sends Claude the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` through structured outputs.
+5. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
    - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
    - A title that carries data falls back to a neutral title.
    - It cleans step ids, removes unknown and self dependencies, and breaks any cycle.
    - Everything it changes is recorded in a `VerificationReport`.
-5. **Pipeline** (`app/pipeline.py`) runs these steps. If a draft is unusable, it retries once and tells Claude what went wrong. If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
+6. **Pipeline** (`app/pipeline.py`) runs these steps. If a draft is unusable, it retries once and tells Claude what went wrong. If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
 
 ## Layout
 
@@ -35,18 +66,18 @@ query ──▶ guard ──▶ planner ──▶ fetchers ──▶ generator �
 backend/
   app/
     schemas.py       Fact + Plan contract (frontend and backend both build against this)
-    catalog.py       product → HS code, country → Comtrade code
-    planner.py       query → Intent → TradeQuery list
-    intake.py        answers, questions, what we understood
-    guard.py         scope check (cached per query)
+    reference.py     Comtrade's official code lists: download, cache, product search, country lookup
+    reader.py        Claude reading (scope, product, countries); RuleReader without an LLM
+    planner.py       reading + lists + answers → Intent → TradeQuery list
+    intake.py        questions and what we understood
     fetchers/        FactBook (fact ids), ComtradeFetcher
     draft.py         what the LLM writes (looser than Plan, so slips can be repaired)
     llm.py           shared Claude call: structured outputs, refusal fallback, errors
     generator.py     action-path prompt
     verifier.py      draft + facts → Plan + VerificationReport
-    pipeline.py      end to end
+    pipeline.py      end to end; default_pipeline() builds it from the environment
     main.py          FastAPI: GET /health, POST /intake, POST /plan
-    cli.py           try one query from the terminal
+    cli.py           try it from the terminal
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
@@ -61,17 +92,19 @@ frontend/            Next.js page that renders Plan JSON
 ```
 cd backend
 pip install -r requirements.txt
+cp .env.example .env                     # put your Anthropic key in .env (git-ignored)
 pytest                                   # all offline
 
-# No API key needed: what the planner understood and the live Comtrade facts
-python -m app.cli --facts-only "I want to export Alphonso mangoes from India to Dubai"
+# No Anthropic key needed:
+python -m app.cli --check-data           # download Comtrade's code lists, show a few lookups
+python -m app.cli --facts-only "export mangoes from India to the United Arab Emirates"
 
-cp .env.example .env                     # then put your key in .env (git-ignored)
+# With the key:
+python -m app.cli --questions "export basmati rice to Dubai"     # what /intake would ask
+python -m app.cli --product 100630 "export basmati rice to Dubai" # answer it
 python -m app.cli "I want to export Alphonso mangoes from India to Dubai"
 python -m app.cli --json -v "..."        # Plan JSON; -v logs what the verifier dropped
-python -m app.cli --questions "export handmade widgets"          # what /intake would ask
-python -m app.cli --product rice --market uk "export my goods"   # answer those questions
-uvicorn app.main:app --reload            # POST /intake and POST /plan
+uvicorn app.main:app --reload            # API on http://localhost:8000 (/docs to try it)
 ```
 
 Frontend, in a second terminal:
@@ -85,15 +118,21 @@ npm test                                 # helper tests
 
 "See a sample plan" works with no backend. Plans from the form need the backend running on `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`; copy `.env.example` to `.env.local` to change it).
 
-Settings come from `backend/.env` or the shell; the shell wins. Get an API key from the Claude Console under API keys.
+### Settings
+
+All settings come from `backend/.env` or the shell; the shell wins. See `backend/.env.example`.
 
 | Variable | Default | |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | | Claude credentials |
-| `KAPEXAI_MODEL` | `claude-opus-5-5` | model for the generator |
-| `KAPEXAI_EFFORT` | `medium` | `low` / `medium` / `high` / `xhigh` / `max` |
-| `KAPEXAI_GUARD_MODEL` | `claude-opus-5-5` | model for the scope check |
-| `KAPEXAI_GUARD_EFFORT` | `low` | effort for the scope check |
+| `ANTHROPIC_API_KEY` | | Claude credentials (or `ant auth login`) |
+| `KAPEXAI_DEFAULT_HOME` | none (`IND` in `.env.example`) | home country when the request does not say; empty means ask |
+| `COMTRADE_API_KEY` | none | uses Comtrade's subscription endpoint with higher limits; sent as a header, never stored in facts |
+| `COMTRADE_DATA_URL` | preview endpoint, or subscription endpoint with a key | Comtrade data endpoint |
+| `COMTRADE_REFERENCE_URL` | `https://comtradeapi.un.org/files/v1/app/reference` | where the code lists are downloaded from |
+| `KAPEXAI_CACHE_DIR` | `backend/.cache` | where the code lists are cached |
+| `KAPEXAI_REFERENCE_TTL_HOURS` | `168` | how long before the code lists are downloaded again |
+| `KAPEXAI_MODEL` / `KAPEXAI_EFFORT` | `claude-opus-5-5` / `medium` | plan generator |
+| `KAPEXAI_READER_MODEL` / `KAPEXAI_READER_EFFORT` | `claude-opus-5-5` / `low` | request reader |
 | `KAPEXAI_CORS_ORIGINS` | `http://localhost:3000` | comma-separated, for the frontend |
 
 ### API
@@ -102,18 +141,28 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 
 | field | values |
 |---|---|
-| `product` | a catalog product key such as `mango`, or `other` |
-| `market` | a country key such as `uae`, or `not_sure` |
-| `home` | a country key |
+| `product` | an HS code from the question's options, or `other` |
+| `product_query` | the product in the user's own words, to search again |
+| `market` | a country key from the options (ISO alpha-3, such as `ARE`), or `not_sure` |
+| `home` | a country key from the options |
 | `direction` | `export` or `import` |
 
-- **`POST /intake`** returns `status` (`ready`, `needs_input` or `out_of_scope`), `message` (the reason when out of scope), `understood` (direction, home and whether it was assumed, product with its HS code, counterpart) and `questions`. Each question has an `id`, `text`, `required`, `options` (value and label) and a `default`. It fetches no data and writes no plan.
-- **`POST /plan`** returns `Plan` JSON. It returns 400 with the reason when the request is out of scope, 422 for a bad query or an unknown answer, 503 when Claude is unreachable or not configured, and 502 when no draft survives verification after the retry. It does not require answers: without them, an unknown product still gets a plan, with no trade figures.
+**`POST /intake`** fetches no trade data and writes no plan. It returns:
+- `status`: `ready`, `needs_input` or `out_of_scope`
+- `message`: the reason, when out of scope
+- `understood`: direction, home (and whether it was assumed), product (key is the HS code), counterpart
+- `questions`: each has an `id` (the `answers` field it fills), a `kind` (`choice` or `text`), `text`, `required`, `options` (value and label) and a `default`
+
+**`POST /plan`** returns `Plan` JSON with status 200. It does not require answers: without them, an unmatched product still gets a plan, with no trade figures. Errors:
+- 400: out of scope, with the reason
+- 422: a bad query, or an answer that is not in Comtrade's lists
+- 503: Claude or Comtrade's code lists cannot be reached
+- 502: no draft survives verification after the retry
 
 ## Build order
 
 1. Fact + Plan schemas (done)
-2. One data fetcher end to end (Comtrade, mango exports) (done)
+2. One data fetcher end to end (Comtrade) (done)
 3. Planner + one generator (action path) using only fetched facts (done)
 4. Verifier (done)
 5. Frontend renders Plan JSON (done)
@@ -134,6 +183,6 @@ When the Plan schema changes, update `frontend/lib/types.ts` and rerun `python -
 
 ## Known limits
 
-- The planner is rule-based, with 14 products and about 40 countries. Anything else becomes a gap. It could later use the LLM to extract the product and countries as words, which code then maps to codes.
+- The Comtrade calls (data and reference files) were built against Comtrade's documented formats and tested with fixtures in the same shape. They have not yet been run against the live API. Run `python -m app.cli --check-data` and `--facts-only` once to confirm.
+- Product search matches words in Comtrade's official descriptions, so trade names that do not appear there (such as "Alphonso") rely on the reader or the user naming the product in plain words.
 - Small numbers written as words ("get three quotes") pass the verifier on purpose, because they are usually instructions. The prompt forbids stating data that way; the evals (step 8) should measure how often that rule is broken.
-- The Comtrade preview endpoint needs no key, but it is rate limited and returns at most 500 rows. The fetcher has only been tested against recorded-shape fixtures, so run it once against the live API before relying on it.

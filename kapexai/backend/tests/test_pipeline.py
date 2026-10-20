@@ -1,127 +1,159 @@
 import pytest
 
 from app.fetchers import FetchError
-from app.intake import Answers
 from app.llm import BadOutputError, LLMError, RefusalError
-from app.pipeline import FETCH_FAILED_GAP, OutOfScope, PlanningFailed, PlanPipeline, gather_facts
-from app.planner import PRODUCT_GAP
-from tests.fakes import FakeFetcher, FakeGenerator, FakeGuard, good_draft
+from app.pipeline import FETCH_FAILED_GAP, OutOfScope, PlanningFailed
+from app.planner import HOME_GAP, PRODUCT_GAP, Answers, UnknownAnswer
+from app.reference import ReferenceUnavailable
+from tests.fakes import FakeFetcher, FakeReader, StaticReference, good_draft, pipeline
+
+MANGOES_TO_UAE = "export mangoes to United Arab Emirates"
 
 
 def test_end_to_end_with_fakes():
-    fetcher, gen = FakeFetcher(gaps=["Figures for Japan"]), FakeGenerator(good_draft())
-    result = PlanPipeline(fetcher, gen).run("export mangoes to Dubai")
-    assert fetcher.calls[0].product.key == "mango"
-    assert fetcher.calls[0].focus_partner.key == "uae"
+    p, fetcher, gen, reader = pipeline(good_draft(), fetcher=FakeFetcher(gaps=["Figures for Japan"]))
+    result = p.run(MANGOES_TO_UAE)
+    query = fetcher.calls[0]
+    assert (query.reporter.key, query.product.code, query.focus_partner.key) == ("IND", "080450", "ARE")
+    assert reader.calls == [MANGOES_TO_UAE]
     assert list(gen.calls[0]["facts"]) == ["f1"]
     assert gen.calls[0]["gaps"] == ["Figures for Japan"]
     plan = result.plan
-    assert plan.query == "export mangoes to Dubai"
+    assert plan.query == MANGOES_TO_UAE
     assert plan.render(plan.steps[0].description) == "Exports were 50 USD million (2024)."
     assert plan.insufficient_data == ["Figures for Japan", "Freight rates"]
     assert result.report.clean
 
 
+def test_reader_fields_are_looked_up_in_the_lists():
+    p, fetcher, *_ = pipeline(good_draft(), reader=FakeReader(product="frozen shrimp",
+                                                              counterpart_country="JPN"))
+    p.run("I want to sell prawns in Tokyo")
+    assert (fetcher.calls[0].product.code, fetcher.calls[0].focus_partner.name) == ("030617", "Japan")
+
+
 def test_unknown_product_skips_fetch_and_reports_gap():
-    fetcher, gen = FakeFetcher(), FakeGenerator(good_draft("Talk to buyers."))
-    plan = PlanPipeline(fetcher, gen).run("export handmade widgets").plan
+    p, fetcher, *_ = pipeline(good_draft("Talk to buyers."))
+    plan = p.run("export handmade widgets").plan
     assert fetcher.calls == []
     assert plan.facts == {}
     assert plan.insufficient_data[0] == PRODUCT_GAP
 
 
+def test_unknown_home_skips_fetch_and_reports_gap():
+    p, fetcher, *_ = pipeline(good_draft("Talk to buyers."), default_home=None)
+    plan = p.run(MANGOES_TO_UAE).plan
+    assert fetcher.calls == [] and HOME_GAP in plan.insufficient_data
+
+
 def test_fetch_failure_becomes_a_gap_not_a_crash():
-    gen = FakeGenerator(good_draft("Talk to buyers."))
-    plan = PlanPipeline(FakeFetcher(error=FetchError("down")), gen).run("export mangoes").plan
+    p, *_ = pipeline(good_draft("Talk to buyers."), fetcher=FakeFetcher(error=FetchError("down")))
+    plan = p.run(MANGOES_TO_UAE).plan
     assert plan.facts == {}
     assert FETCH_FAILED_GAP in plan.insufficient_data
 
 
 def test_retries_after_verification_failure_with_feedback():
-    gen = FakeGenerator(good_draft("Exports were 50 million."), good_draft())
-    result = PlanPipeline(FakeFetcher(), gen).run("export mangoes")
+    p, _, gen, _ = pipeline(good_draft("Exports were 50 million."), good_draft())
+    result = p.run(MANGOES_TO_UAE)
     assert gen.calls[0]["feedback"] is None
     assert "number not backed" in gen.calls[1]["feedback"]
     assert result.plan.steps[0].description == "Exports were {f1}."
 
 
-def test_retries_after_bad_draft():
-    gen = FakeGenerator(BadOutputError("cut off"), good_draft())
-    PlanPipeline(FakeFetcher(), gen).run("export mangoes")
+def test_retries_after_bad_output():
+    p, _, gen, _ = pipeline(BadOutputError("cut off"), good_draft())
+    p.run(MANGOES_TO_UAE)
     assert gen.calls[1]["feedback"] == "cut off"
 
 
 def test_gives_up_after_max_attempts():
-    gen = FakeGenerator(BadOutputError("a"), BadOutputError("b"), good_draft())
+    p, _, gen, _ = pipeline(BadOutputError("a"), BadOutputError("b"), good_draft())
     with pytest.raises(PlanningFailed, match="b"):
-        PlanPipeline(FakeFetcher(), gen, max_attempts=2).run("export mangoes")
+        p.run(MANGOES_TO_UAE)
     assert len(gen.calls) == 2
 
 
 def test_api_failure_is_not_retried():
-    gen = FakeGenerator(LLMError("no key"), good_draft())
+    p, _, gen, _ = pipeline(LLMError("no key"), good_draft())
     with pytest.raises(LLMError):
-        PlanPipeline(FakeFetcher(), gen).run("export mangoes")
+        p.run(MANGOES_TO_UAE)
     assert len(gen.calls) == 1
 
 
-def test_gather_facts_needs_no_generator():
-    evidence = gather_facts("export mangoes to Dubai", FakeFetcher(gaps=["Figures for Japan"]))
-    assert evidence.intent.counterpart.key == "uae"
-    assert list(evidence.facts) == ["f1"]
-    assert evidence.gaps == ["Figures for Japan"]
+def test_facts_need_no_generator():
+    p, fetcher, gen, _ = pipeline()
+    evidence = p.facts(MANGOES_TO_UAE)
+    assert evidence.intent.counterpart.key == "ARE"
+    assert list(evidence.facts) == ["f1"] and gen.calls == []
 
 
-# ---------- scope guard and intake ----------
+def test_without_a_reader_rules_read_the_query():
+    p, fetcher, *_ = pipeline(good_draft())
+    p.reader = None
+    p.run("export mangoes from Pakistan to United Arab Emirates")
+    assert (fetcher.calls[0].reporter.key, fetcher.calls[0].focus_partner.key) == ("PAK", "ARE")
+
+
+# ---------- scope ----------
 
 def test_out_of_scope_stops_before_fetching_or_generating():
-    fetcher, gen = FakeFetcher(), FakeGenerator()
-    guard = FakeGuard(in_scope=False, reason="We plan businesses.")
+    p, fetcher, gen, _ = pipeline(reader=FakeReader(in_scope=False, reason="We plan businesses."))
     with pytest.raises(OutOfScope, match="We plan businesses."):
-        PlanPipeline(fetcher, gen, guard=guard).run("write a poem about mangoes")
+        p.run("write a poem about mangoes")
     assert fetcher.calls == [] and gen.calls == []
-    assert guard.calls == ["write a poem about mangoes"]
-
-
-def test_in_scope_runs_normally():
-    guard = FakeGuard()
-    PlanPipeline(FakeFetcher(), FakeGenerator(good_draft()), guard=guard).run("export mangoes")
-    assert guard.calls == ["export mangoes"]
 
 
 def test_generator_refusal_becomes_out_of_scope():
-    gen = FakeGenerator(RefusalError("declined"), good_draft())
+    p, _, gen, _ = pipeline(RefusalError("declined"), good_draft())
     with pytest.raises(OutOfScope):
-        PlanPipeline(FakeFetcher(), gen, guard=FakeGuard()).run("export mangoes")
+        p.run(MANGOES_TO_UAE)
     assert len(gen.calls) == 1
 
 
+# ---------- answers ----------
+
 def test_answers_reach_the_fetcher():
-    fetcher = FakeFetcher()
-    PlanPipeline(fetcher, FakeGenerator(good_draft())).run(
-        "I want to export my goods", Answers(product="rice", market="uk"))
-    assert (fetcher.calls[0].product.key, fetcher.calls[0].focus_partner.key) == ("rice", "uk")
+    p, fetcher, *_ = pipeline(good_draft())
+    p.run("I want to export my goods", Answers(product="100630", market="GBR"))
+    assert (fetcher.calls[0].product.code, fetcher.calls[0].focus_partner.key) == ("100630", "GBR")
 
 
-def test_intake_needs_input_for_unknown_product():
-    intake = PlanPipeline(FakeFetcher(), FakeGenerator(), guard=FakeGuard()).intake("export handmade widgets")
+def test_unknown_answer_raises():
+    p, *_ = pipeline(good_draft())
+    with pytest.raises(UnknownAnswer):
+        p.run(MANGOES_TO_UAE, Answers(market="ATL"))
+
+
+def test_missing_code_lists_raise():
+    p, *_ = pipeline(good_draft(), reference=StaticReference(error=ReferenceUnavailable("down")))
+    with pytest.raises(ReferenceUnavailable):
+        p.run(MANGOES_TO_UAE)
+
+
+# ---------- intake ----------
+
+def test_intake_needs_input_for_close_products():
+    p, *_ = pipeline()
+    intake = p.intake("export basmati rice to United Kingdom")
     assert intake.status == "needs_input"
-    assert [q.id for q in intake.questions if q.required] == ["product"]
+    assert [(q.id, q.kind) for q in intake.questions if q.required] == [("product", "choice")]
 
 
 def test_intake_ready_when_only_optional_questions():
-    intake = PlanPipeline(FakeFetcher(), FakeGenerator(), guard=FakeGuard()).intake("export mangoes")
+    intake = pipeline()[0].intake("export mangoes")
     assert intake.status == "ready"
     assert {q.id for q in intake.questions} == {"market", "home"}
 
 
 def test_intake_out_of_scope_has_message_and_no_questions():
-    guard = FakeGuard(in_scope=False, reason="We plan businesses.")
-    intake = PlanPipeline(FakeFetcher(), FakeGenerator(), guard=guard).intake("write a poem")
-    assert (intake.status, intake.message, intake.questions) == ("out_of_scope", "We plan businesses.", [])
+    p, *_ = pipeline(reader=FakeReader(in_scope=False, reason="We plan businesses."))
+    intake = p.intake("write a poem")
+    assert (intake.status, intake.message, intake.understood, intake.questions) == (
+        "out_of_scope", "We plan businesses.", None, [])
 
 
 def test_intake_fetches_and_generates_nothing():
-    fetcher, gen = FakeFetcher(), FakeGenerator()
-    PlanPipeline(fetcher, gen, guard=FakeGuard()).intake("export mangoes to Dubai")
+    p, fetcher, gen, _ = pipeline()
+    p.intake(MANGOES_TO_UAE)
     assert fetcher.calls == [] and gen.calls == []

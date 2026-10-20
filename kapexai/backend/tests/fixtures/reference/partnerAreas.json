@@ -1,0 +1,157 @@
+{
+ "_note": "Small extract in the shape of UN Comtrade's reference files, for tests only.",
+ "more": false,
+ "results": [
+  {
+   "id": 0,
+   "text": "World",
+   "PartnerCode": 0,
+   "PartnerDesc": "World",
+   "partnerNote": "World",
+   "PartnerCodeIsoAlpha2": "W00",
+   "PartnerCodeIsoAlpha3": "W00",
+   "isGroup": true
+  },
+  {
+   "id": 699,
+   "text": "India",
+   "PartnerCode": 699,
+   "PartnerDesc": "India",
+   "partnerNote": "India",
+   "PartnerCodeIsoAlpha2": "IN",
+   "PartnerCodeIsoAlpha3": "IND",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 586,
+   "text": "Pakistan",
+   "PartnerCode": 586,
+   "PartnerDesc": "Pakistan",
+   "partnerNote": "Pakistan",
+   "PartnerCodeIsoAlpha2": "PK",
+   "PartnerCodeIsoAlpha3": "PAK",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 784,
+   "text": "United Arab Emirates",
+   "PartnerCode": 784,
+   "PartnerDesc": "United Arab Emirates",
+   "partnerNote": "United Arab Emirates",
+   "PartnerCodeIsoAlpha2": "AE",
+   "PartnerCodeIsoAlpha3": "ARE",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 826,
+   "text": "United Kingdom",
+   "PartnerCode": 826,
+   "PartnerDesc": "United Kingdom",
+   "partnerNote": "United Kingdom",
+   "PartnerCodeIsoAlpha2": "GB",
+   "PartnerCodeIsoAlpha3": "GBR",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 842,
+   "text": "USA",
+   "PartnerCode": 842,
+   "PartnerDesc": "USA",
+   "partnerNote": "USA",
+   "PartnerCodeIsoAlpha2": "US",
+   "PartnerCodeIsoAlpha3": "USA",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 392,
+   "text": "Japan",
+   "PartnerCode": 392,
+   "PartnerDesc": "Japan",
+   "partnerNote": "Japan",
+   "PartnerCodeIsoAlpha2": "JP",
+   "PartnerCodeIsoAlpha3": "JPN",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 704,
+   "text": "Viet Nam",
+   "PartnerCode": 704,
+   "PartnerDesc": "Viet Nam",
+   "partnerNote": "Viet Nam",
+   "PartnerCodeIsoAlpha2": "VN",
+   "PartnerCodeIsoAlpha3": "VNM",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 682,
+   "text": "Saudi Arabia",
+   "PartnerCode": 682,
+   "PartnerDesc": "Saudi Arabia",
+   "partnerNote": "Saudi Arabia",
+   "PartnerCodeIsoAlpha2": "SA",
+   "PartnerCodeIsoAlpha3": "SAU",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 144,
+   "text": "Sri Lanka",
+   "PartnerCode": 144,
+   "PartnerDesc": "Sri Lanka",
+   "partnerNote": "Sri Lanka",
+   "PartnerCodeIsoAlpha2": "LK",
+   "PartnerCodeIsoAlpha3": "LKA",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 634,
+   "text": "Qatar",
+   "PartnerCode": 634,
+   "PartnerDesc": "Qatar",
+   "partnerNote": "Qatar",
+   "PartnerCodeIsoAlpha2": "QA",
+   "PartnerCodeIsoAlpha3": "QAT",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 512,
+   "text": "Oman",
+   "PartnerCode": 512,
+   "PartnerDesc": "Oman",
+   "partnerNote": "Oman",
+   "PartnerCodeIsoAlpha2": "OM",
+   "PartnerCodeIsoAlpha3": "OMN",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 414,
+   "text": "Kuwait",
+   "PartnerCode": 414,
+   "PartnerDesc": "Kuwait",
+   "partnerNote": "Kuwait",
+   "PartnerCodeIsoAlpha2": "KW",
+   "PartnerCodeIsoAlpha3": "KWT",
+   "entryEffectiveDate": "1900-01-01T00:00:00",
+   "isGroup": false
+  },
+  {
+   "id": 899,
+   "text": "Areas, nes",
+   "PartnerCode": 899,
+   "PartnerDesc": "Areas, nes",
+   "PartnerCodeIsoAlpha2": "R4",
+   "PartnerCodeIsoAlpha3": "_X ",
+   "isGroup": false
+  }
+ ]
+}

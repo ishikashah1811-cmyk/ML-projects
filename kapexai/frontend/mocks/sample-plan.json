@@ -1,0 +1,216 @@
+{
+  "query": "I want to export Alphonso mangoes from India to Dubai",
+  "title": "Export Alphonso mangoes to the UAE",
+  "steps": [
+    {
+      "id": "s1",
+      "title": "Size the market",
+      "kind": "research",
+      "description": "Exports of this product from India were {f1}, up from {f2} the year before. The United Arab Emirates was the largest buyer at {f4}.",
+      "depends_on": [],
+      "fact_ids": [
+        "f1",
+        "f2",
+        "f4"
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "Get an Importer-Exporter Code",
+      "kind": "legal",
+      "description": "Apply to the Directorate General of Foreign Trade for an Importer-Exporter Code, which every Indian exporter needs.",
+      "depends_on": [
+        "s1"
+      ],
+      "fact_ids": []
+    },
+    {
+      "id": "s3",
+      "title": "Register with APEDA",
+      "kind": "legal",
+      "description": "Register with the Agricultural and Processed Food Products Export Development Authority, which covers fresh fruit exports.",
+      "depends_on": [
+        "s2"
+      ],
+      "fact_ids": []
+    },
+    {
+      "id": "s4",
+      "title": "Line up a packhouse",
+      "kind": "logistics",
+      "description": "Use an approved packhouse that can sort, grade and treat fruit to the standard your buyer's country requires.",
+      "depends_on": [
+        "s1"
+      ],
+      "fact_ids": []
+    },
+    {
+      "id": "s5",
+      "title": "Plan plant-health paperwork",
+      "kind": "legal",
+      "description": "Book the plant quarantine inspection so each shipment leaves with a phytosanitary certificate. Confirm the UAE's current import rules with your clearing agent.",
+      "depends_on": [
+        "s3",
+        "s4"
+      ],
+      "fact_ids": []
+    },
+    {
+      "id": "s6",
+      "title": "Price and get paid safely",
+      "kind": "finance",
+      "description": "Get quotes for air and sea freight, then set prices that cover them. Use a letter of credit or advance payment for first orders.",
+      "depends_on": [
+        "s2"
+      ],
+      "fact_ids": []
+    },
+    {
+      "id": "s7",
+      "title": "Find first buyers",
+      "kind": "sales",
+      "description": "Approach importers and supermarket buyers in Dubai with a small trial shipment. The United Kingdom at {f5} is a second market to test later.",
+      "depends_on": [
+        "s5",
+        "s6"
+      ],
+      "fact_ids": [
+        "f5"
+      ]
+    }
+  ],
+  "frameworks": [
+    {
+      "framework": "swot",
+      "title": "SWOT for mango exports to the UAE",
+      "groups": [
+        {
+          "heading": "Strengths",
+          "claims": [
+            {
+              "text": "Indian mangoes already sell well in the Gulf: the UAE bought {f4}.",
+              "fact_ids": [
+                "f4"
+              ]
+            },
+            {
+              "text": "Alphonso is a well-known variety with a loyal buyer base.",
+              "fact_ids": []
+            }
+          ]
+        },
+        {
+          "heading": "Weaknesses",
+          "claims": [
+            {
+              "text": "Fresh mangoes have a short shelf life, so delays cost money.",
+              "fact_ids": []
+            }
+          ]
+        },
+        {
+          "heading": "Opportunities",
+          "claims": [
+            {
+              "text": "Total exports grew from {f2} to {f1}.",
+              "fact_ids": [
+                "f2",
+                "f1"
+              ]
+            },
+            {
+              "text": "Saudi Arabia at {f6} is a nearby market reachable from the same base.",
+              "fact_ids": [
+                "f6"
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Threats",
+          "claims": [
+            {
+              "text": "Other exporting countries compete on price during the same season.",
+              "fact_ids": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "f1": {
+      "id": "f1",
+      "label": "Value of India's exports of guavas, mangoes and mangosteens (HS 080450) to all countries",
+      "value": 60000000.0,
+      "unit": "USD",
+      "source_name": "Sample data (made-up numbers)",
+      "url": "https://example.com/kapexai-sample",
+      "data_period": "2024",
+      "retrieved_at": "2026-10-20T10:00:00Z",
+      "quote": null
+    },
+    "f2": {
+      "id": "f2",
+      "label": "Value of India's exports of guavas, mangoes and mangosteens (HS 080450) to all countries",
+      "value": 52000000.0,
+      "unit": "USD",
+      "source_name": "Sample data (made-up numbers)",
+      "url": "https://example.com/kapexai-sample",
+      "data_period": "2023",
+      "retrieved_at": "2026-10-20T10:00:00Z",
+      "quote": null
+    },
+    "f3": {
+      "id": "f3",
+      "label": "Net weight of India's exports of guavas, mangoes and mangosteens (HS 080450) to all countries",
+      "value": 35000000.0,
+      "unit": "kg",
+      "source_name": "Sample data (made-up numbers)",
+      "url": "https://example.com/kapexai-sample",
+      "data_period": "2024",
+      "retrieved_at": "2026-10-20T10:00:00Z",
+      "quote": null
+    },
+    "f4": {
+      "id": "f4",
+      "label": "Value of India's exports of guavas, mangoes and mangosteens (HS 080450) to United Arab Emirates",
+      "value": 21000000.0,
+      "unit": "USD",
+      "source_name": "Sample data (made-up numbers)",
+      "url": "https://example.com/kapexai-sample",
+      "data_period": "2024",
+      "retrieved_at": "2026-10-20T10:00:00Z",
+      "quote": null
+    },
+    "f5": {
+      "id": "f5",
+      "label": "Value of India's exports of guavas, mangoes and mangosteens (HS 080450) to United Kingdom",
+      "value": 9500000.0,
+      "unit": "USD",
+      "source_name": "Sample data (made-up numbers)",
+      "url": "https://example.com/kapexai-sample",
+      "data_period": "2024",
+      "retrieved_at": "2026-10-20T10:00:00Z",
+      "quote": null
+    },
+    "f6": {
+      "id": "f6",
+      "label": "Value of India's exports of guavas, mangoes and mangosteens (HS 080450) to Saudi Arabia",
+      "value": 4200000.0,
+      "unit": "USD",
+      "source_name": "Sample data (made-up numbers)",
+      "url": "https://example.com/kapexai-sample",
+      "data_period": "2024",
+      "retrieved_at": "2026-10-20T10:00:00Z",
+      "quote": null
+    }
+  },
+  "insufficient_data": [
+    "Freight rates from Mumbai to Dubai",
+    "Current UAE import duty and documentation rules for fresh mangoes"
+  ],
+  "disclaimers": [
+    "This is business and trade guidance, not tax, customs or legal advice. Confirm exact duties, licences and compliance details with a qualified professional."
+  ]
+}

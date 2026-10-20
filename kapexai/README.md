@@ -40,7 +40,13 @@ backend/
     pipeline.py      end to end
     main.py          FastAPI: GET /health, POST /plan
     cli.py           try one query from the terminal
+  scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
+frontend/            Next.js page that renders Plan JSON
+  components/        Planner (form + states), PlanView, StepPath, FactText
+  lib/               types.ts (mirrors schemas.py), plan.ts (pure helpers), api.ts
+  mocks/             sample-plan.json (made-up numbers, labelled as such)
+  tests/             node --test
 ```
 
 ## Run
@@ -59,6 +65,17 @@ python -m app.cli --json -v "..."        # Plan JSON; -v logs what the verifier 
 uvicorn app.main:app --reload            # POST /plan {"query": "..."}
 ```
 
+Frontend, in a second terminal:
+
+```
+cd frontend
+npm install
+npm run dev                              # http://localhost:3000
+npm test                                 # helper tests
+```
+
+"See a sample plan" works with no backend. Plans from the form need the backend running on `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`; copy `.env.example` to `.env.local` to change it).
+
 Settings come from `backend/.env` or the shell; the shell wins. Get an API key from the Claude Console under API keys.
 
 | Variable | Default | |
@@ -76,10 +93,21 @@ Settings come from `backend/.env` or the shell; the shell wins. Get an API key f
 2. One data fetcher end to end (Comtrade, mango exports) (done)
 3. Planner + one generator (action path) using only fetched facts (done)
 4. Verifier (done)
-5. Frontend renders Plan JSON
+5. Frontend renders Plan JSON (done)
 6. Guardrail + questionnaire
 7. More frameworks and fetchers
 8. Evals (30-50 question golden set)
+
+## Frontend
+
+The page sends the query to `POST /plan` and renders the Plan it gets back:
+
+- Steps are grouped into stages by their dependencies. Steps in the same stage can run in parallel.
+- Each `{fact_id}` placeholder becomes the fact's value, unit and period, in the same format as `Fact.display()`. It links to a numbered source list with the source name, URL and retrieval date.
+- Framework sections (SWOT and so on) render when the plan has them.
+- Insufficient data and disclaimers are always shown.
+
+When the Plan schema changes, update `frontend/lib/types.ts` and rerun `python -m scripts.make_sample_plan` from `backend/`. A backend test fails if the sample no longer matches.
 
 ## Known limits
 

@@ -1,0 +1,296 @@
+"""Verifier: turns an LLM draft into a `Plan` where every number maps to a fetched fact.
+
+It repairs rather than rejects. It drops the smallest piece that breaks a rule and
+records why in a `VerificationReport`:
+
+- A sentence or claim that names an unknown fact, or types a number itself, is dropped.
+  Typing a number means a digit, '%', or a magnitude word (million, lakh, ...) outside a
+  {fact_id} placeholder. Small numbers in words ("get three quotes") are allowed, since
+  they are usually instructions, not data; the prompt forbids stating data that way.
+- A step whose description loses every sentence is dropped. Steps that depended on it
+  inherit its dependencies, so the order still holds.
+- Titles and headings may not carry data. A bad step, framework or plan title falls back
+  to a neutral one; a bad group heading drops the group.
+- Step ids are cleaned to the Plan format. Unknown and self dependencies are removed, and
+  a cycle is broken by removing its dependency that points forward in the list.
+"""
+
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
+from app.draft import DraftFramework, DraftStep, PlanDraft
+from app.schemas import (
+    PLACEHOLDER_RE,
+    Claim,
+    ClaimGroup,
+    Fact,
+    FrameworkSection,
+    Plan,
+    Step,
+    extract_fact_ids,
+)
+
+UNSOURCED_NUMBER_RE = re.compile(
+    r"\d|%|\b(?:per\s?cent|percent|thousands?|millions?|billions?|trillions?|lakhs?|crores?)\b",
+    re.IGNORECASE,
+)
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+
+DEFAULT_TITLE = "Your action plan"
+STEP_TITLES = {
+    "research": "Research",
+    "legal": "Licences and compliance",
+    "logistics": "Logistics",
+    "finance": "Finance",
+    "sales": "Sales",
+}
+FRAMEWORK_TITLES = {
+    "swot": "SWOT analysis",
+    "porter": "Porter's Five Forces",
+    "pestel": "PESTEL analysis",
+    "market_snapshot": "Market snapshot",
+    "unit_economics": "Unit economics",
+}
+
+
+@dataclass(frozen=True)
+class Issue:
+    where: str
+    reason: str
+    text: str
+    """What was dropped or changed."""
+
+
+@dataclass
+class VerificationReport:
+    issues: list[Issue] = field(default_factory=list)
+
+    def add(self, where: str, reason: str, text: str) -> None:
+        self.issues.append(Issue(where, reason, text))
+
+    @property
+    def clean(self) -> bool:
+        return not self.issues
+
+    def summary(self) -> str:
+        return "\n".join(f"- {i.where}: {i.reason}: {i.text!r}" for i in self.issues)
+
+
+class VerificationError(ValueError):
+    """Nothing usable survived verification."""
+
+    def __init__(self, message: str, report: VerificationReport) -> None:
+        super().__init__(message)
+        self.report = report
+
+
+def problems(text: str, facts: Mapping[str, Fact], *, placeholders_allowed: bool = True) -> list[str]:
+    """Why `text` cannot be shown as is. Empty list means it is fine."""
+    reasons = []
+    ids = extract_fact_ids(text)
+    if ids and not placeholders_allowed:
+        reasons.append("data placeholder where none is allowed")
+    elif unknown := [i for i in ids if i not in facts]:
+        reasons.append(f"unknown fact {', '.join(unknown)}")
+    bare = PLACEHOLDER_RE.sub(" ", text)
+    if m := UNSOURCED_NUMBER_RE.search(bare):
+        reasons.append(f"number not backed by a fact ('{m.group(0)}')")
+    if "{" in bare or "}" in bare:
+        reasons.append("malformed placeholder")
+    return reasons
+
+
+def verify(
+    draft: PlanDraft,
+    facts: Mapping[str, Fact],
+    *,
+    query: str,
+    gaps: Iterable[str] = (),
+) -> tuple[Plan, VerificationReport]:
+    """Build the Plan from `draft`. `gaps` are code-made insufficient-data notes, kept as is."""
+    report = VerificationReport()
+    steps = _verify_steps(draft.steps, facts, report)
+    if not steps:
+        raise VerificationError("no step survived verification", report)
+    plan = Plan(
+        query=query,
+        title=_clean_title(draft.title, DEFAULT_TITLE, "plan title", facts, report),
+        steps=steps,
+        frameworks=_verify_frameworks(draft.frameworks, facts, report),
+        facts=dict(facts),
+        insufficient_data=_verify_gaps(gaps, draft.insufficient_data, facts, report),
+    )
+    return plan, report
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+def _clean_title(text: str, fallback: str, where: str, facts: Mapping[str, Fact],
+                 report: VerificationReport) -> str:
+    text = text.strip()
+    reasons = problems(text, facts, placeholders_allowed=False) if text else ["empty"]
+    if reasons:
+        report.add(where, f"replaced with '{fallback}': {'; '.join(reasons)}", text)
+        return fallback
+    return text
+
+
+def _keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
+                    report: VerificationReport) -> str:
+    kept = []
+    for sentence in SENTENCE_END_RE.split(text.strip()):
+        if not sentence:
+            continue
+        if reasons := problems(sentence, facts):
+            report.add(where, "; ".join(reasons), sentence)
+        else:
+            kept.append(sentence)
+    return " ".join(kept)
+
+
+def _verify_steps(draft_steps: list[DraftStep], facts: Mapping[str, Fact],
+                  report: VerificationReport) -> list[Step]:
+    # Clean ids. `lookup` maps what the model may write in depends_on to the clean id.
+    ids: list[str] = []
+    lookup: dict[str, str] = {}
+    for n, step in enumerate(draft_steps, 1):
+        base = _slug(step.id) or f"s{n}"
+        cid, k = base, 2
+        while cid in ids:
+            cid, k = f"{base}_{k}", k + 1
+        if cid != step.id:
+            report.add(f"step '{step.id}'", "id changed to fit the plan format", cid)
+        ids.append(cid)
+        lookup.setdefault(step.id, cid)
+        lookup.setdefault(base, cid)
+
+    survivors: dict[str, dict] = {}
+    for step, cid in zip(draft_steps, ids, strict=True):
+        where = f"step '{cid}'"
+        description = _keep_sentences(step.description, facts, where, report)
+        if not description:
+            report.add(where, "step dropped: no sentence survived", step.title)
+            continue
+        title = _clean_title(step.title, STEP_TITLES[step.kind], f"{where} title", facts, report)
+        survivors[cid] = {"title": title, "kind": step.kind, "description": description}
+
+    deps: dict[str, list[str]] = {}
+    for step, cid in zip(draft_steps, ids, strict=True):
+        deps[cid] = []
+        for dep in step.depends_on:
+            target = lookup.get(dep) or lookup.get(_slug(dep))
+            if target is None or target == cid:
+                if cid in survivors:
+                    why = "unknown step" if target is None else "itself"
+                    report.add(f"step '{cid}'", f"dependency on {why} removed", dep)
+            elif target not in deps[cid]:
+                deps[cid].append(target)
+
+    def resolve(sid: str) -> list[str]:
+        """Dependencies of `sid`, looking through dropped steps to the ones they needed."""
+        out, seen, queue = [], {sid}, list(deps[sid])
+        while queue:
+            d = queue.pop(0)
+            if d in survivors:
+                if d != sid and d not in out:
+                    out.append(d)
+            elif d not in seen:
+                seen.add(d)
+                queue.extend(deps[d])
+        return sorted(out, key=ids.index)
+
+    order = [cid for cid in ids if cid in survivors]
+    final = {sid: resolve(sid) for sid in order}
+
+    # Going round a cycle, list positions cannot only go down, so some dependency in it
+    # points to a later step. That one contradicts the model's own ordering: remove it.
+    pos = {sid: i for i, sid in enumerate(order)}
+    while (cycle := _find_cycle(final)) is not None:
+        for a, b in zip(cycle, cycle[1:] + cycle[:1], strict=True):  # a depends on b
+            if pos[b] > pos[a]:
+                final[a].remove(b)
+                report.add(f"step '{a}'", "circular dependency removed", b)
+                break
+
+    return [Step(id=sid, depends_on=final[sid], **survivors[sid]) for sid in order]
+
+
+def _find_cycle(deps: dict[str, list[str]]) -> list[str] | None:
+    """Some cycle as [a, b, ..., z] where each depends on the next and z depends on a."""
+    state: dict[str, str] = {}
+    path: list[str] = []
+
+    def visit(node: str) -> list[str] | None:
+        state[node] = "open"
+        path.append(node)
+        for nxt in deps[node]:
+            if state.get(nxt) == "open":
+                return path[path.index(nxt):]
+            if nxt not in state and (found := visit(nxt)):
+                return found
+        state[node] = "done"
+        path.pop()
+        return None
+
+    for node in deps:
+        if node not in state and (found := visit(node)):
+            return found
+    return None
+
+
+def _verify_frameworks(draft_frameworks: list[DraftFramework], facts: Mapping[str, Fact],
+                       report: VerificationReport) -> list[FrameworkSection]:
+    out = []
+    for fw in draft_frameworks:
+        groups = []
+        for group in fw.groups:
+            heading = group.heading.strip()
+            where = f"{fw.framework} / {heading or '(no heading)'}"
+            reasons = problems(heading, facts, placeholders_allowed=False) if heading else ["empty"]
+            if reasons:
+                report.add(where, f"group dropped: bad heading: {'; '.join(reasons)}", heading)
+                continue
+            claims = []
+            for text in (t.strip() for t in group.claims):
+                if not text:
+                    continue
+                if reasons := problems(text, facts):
+                    report.add(where, "; ".join(reasons), text)
+                else:
+                    claims.append(Claim(text=text))
+            if claims:
+                groups.append(ClaimGroup(heading=heading, claims=claims))
+            else:
+                report.add(where, "group dropped: no claim survived", heading)
+        if not groups:
+            report.add(fw.framework, "framework dropped: no group survived", fw.title)
+            continue
+        title = _clean_title(fw.title, FRAMEWORK_TITLES[fw.framework], f"{fw.framework} title",
+                             facts, report)
+        out.append(FrameworkSection(framework=fw.framework, title=title, groups=groups))
+    return out
+
+
+def _verify_gaps(gaps: Iterable[str], llm_items: list[str], facts: Mapping[str, Fact],
+                 report: VerificationReport) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def keep(item: str) -> None:
+        if item.casefold() not in seen:
+            seen.add(item.casefold())
+            out.append(item)
+
+    for item in gaps:
+        keep(item)
+    for item in (i.strip() for i in llm_items):
+        if not item:
+            continue
+        if reasons := problems(item, facts, placeholders_allowed=False):
+            report.add("insufficient data", "; ".join(reasons), item)
+        else:
+            keep(item)
+    return out

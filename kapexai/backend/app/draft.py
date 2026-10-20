@@ -1,0 +1,55 @@
+"""What the LLM writes, before the verifier turns it into a `Plan`.
+
+Looser than `Plan` on purpose: ids are free text and fact references are not checked,
+so a slip by the model reaches the verifier and costs one sentence, not the whole draft.
+The LLM never writes facts; those come from fetchers.
+"""
+
+from pydantic import BaseModel, Field
+
+from app.schemas import FrameworkName, StepKind
+
+DATA_RULE = (
+    "Refer to data ONLY with {fact_id} placeholders such as {f1}. "
+    "Never write a digit, a percentage or an amount yourself."
+)
+
+
+class DraftStep(BaseModel):
+    id: str = Field(description="Short id such as s1, s2, s3")
+    title: str = Field(description="A few words naming the action. No numbers, no placeholders.")
+    kind: StepKind
+    description: str = Field(description=f"One to three sentences: what to do and why. {DATA_RULE}")
+    depends_on: list[str] = Field(
+        default_factory=list, description="Ids of steps that must be done before this one"
+    )
+
+
+class DraftClaimGroup(BaseModel):
+    heading: str = Field(description="e.g. 'Strengths'. No numbers, no placeholders.")
+    claims: list[str] = Field(description=f"One sentence each. {DATA_RULE}")
+
+
+class DraftFramework(BaseModel):
+    framework: FrameworkName
+    title: str
+    groups: list[DraftClaimGroup]
+
+
+class ActionPathDraft(BaseModel):
+    """Output of the action-path generator."""
+
+    title: str = Field(description="Short plan title. No numbers, no placeholders.")
+    steps: list[DraftStep] = Field(description="The action path, in the order to do it")
+    insufficient_data: list[str] = Field(
+        description=(
+            "Things the user needs to know that the facts do not cover, e.g. "
+            "'Freight rates to Dubai'. No numbers."
+        )
+    )
+
+
+class PlanDraft(ActionPathDraft):
+    """Everything the verifier checks. Framework generators will fill `frameworks`."""
+
+    frameworks: list[DraftFramework] = Field(default_factory=list)

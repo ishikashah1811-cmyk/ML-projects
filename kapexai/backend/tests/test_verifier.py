@@ -1,0 +1,240 @@
+import pytest
+
+from app.draft import DraftClaimGroup, DraftFramework, DraftStep, PlanDraft
+from app.schemas import Fact
+from app.verifier import DEFAULT_TITLE, VerificationError, problems, verify
+
+# NOTE: all values below are made-up test data, not real trade figures.
+
+FACTS = {
+    "f1": Fact(id="f1", label="Test exports", value=50.0, unit="USD million", source_name="Test",
+               url="https://example.com/a", data_period="2024", retrieved_at="2026-10-20T10:00:00Z"),
+    "f2": Fact(id="f2", label="Test exports to UAE", value=20.0, unit="USD million",
+               source_name="Test", url="https://example.com/b", data_period="2024",
+               retrieved_at="2026-10-20T10:00:00Z"),
+}
+
+
+def step(id, description="Do the thing.", depends_on=(), title="Do it", kind="research"):
+    return DraftStep(id=id, title=title, kind=kind, description=description, depends_on=list(depends_on))
+
+
+def draft(steps=None, **kw):
+    data = {
+        "title": "Mango export path",
+        "steps": steps if steps is not None else [
+            step("s1", "Exports were {f1}, and {f2} went to the UAE."),
+            step("s2", "Register as an exporter.", ["s1"], kind="legal"),
+        ],
+        "insufficient_data": [],
+    }
+    data.update(kw)
+    return PlanDraft(**data)
+
+
+def run(d=None, **kw):
+    return verify(d or draft(), FACTS, query="export mangoes", **kw)
+
+
+def reasons(report):
+    return [i.reason for i in report.issues]
+
+
+# ---------- problems() ----------
+
+@pytest.mark.parametrize("text", [
+    "Exports were {f1}.", "Start with a small trial shipment.", "Get three quotes from forwarders.",
+])
+def test_clean_text_has_no_problems(text):
+    assert problems(text, FACTS) == []
+
+
+@pytest.mark.parametrize("text", [
+    "Exports were 50 million dollars.", "Margins are around 20%.", "Duty is five percent.",
+    "The market is worth two billion.", "Budget a few lakh rupees.", "Aim for B2B buyers.",
+    "Costs run in the crores.",
+])
+def test_typed_numbers_are_caught(text):
+    assert any("number not backed" in r for r in problems(text, FACTS))
+
+
+def test_unknown_fact_is_caught():
+    assert problems("Exports were {f9}.", FACTS) == ["unknown fact f9"]
+
+
+@pytest.mark.parametrize("text", ["Exports were {F1}.", "Exports were { f1 }.", "Exports were {f1."])
+def test_malformed_placeholders_are_caught(text):
+    assert problems(text, FACTS)
+
+
+def test_placeholder_digits_do_not_count_as_typed_numbers():
+    assert problems("{f1} then {f2}.", FACTS) == []
+
+
+def test_placeholders_can_be_forbidden():
+    assert problems("Exports of {f1}", FACTS, placeholders_allowed=False)
+
+
+# ---------- steps ----------
+
+def test_clean_draft_passes_unchanged():
+    plan, report = run()
+    assert report.clean
+    assert plan.title == "Mango export path"
+    assert [s.id for s in plan.steps] == ["s1", "s2"]
+    assert plan.steps[1].depends_on == ["s1"]
+    assert plan.facts == FACTS
+    assert plan.render(plan.steps[0].description).startswith("Exports were 50 USD million (2024)")
+
+
+def test_sentence_with_typed_number_is_dropped_rest_kept():
+    plan, report = run(draft([step("s1", "Exports were {f1}. Margins are about 30%. Talk to buyers.")]))
+    assert plan.steps[0].description == "Exports were {f1}. Talk to buyers."
+    assert report.issues[0].text == "Margins are about 30%."
+
+
+def test_sentence_with_unknown_fact_is_dropped():
+    plan, report = run(draft([step("s1", "Duty is {f7}. Check the tariff schedule.")]))
+    assert plan.steps[0].description == "Check the tariff schedule."
+    assert reasons(report) == ["unknown fact f7"]
+
+
+def test_step_with_no_surviving_sentence_is_dropped_and_dependents_relinked():
+    steps = [
+        step("s1", "Research the market."),
+        step("s2", "Freight costs about 2 dollars a kilo.", ["s1"]),
+        step("s3", "Book a shipment.", ["s2"]),
+    ]
+    plan, report = run(draft(steps))
+    assert [s.id for s in plan.steps] == ["s1", "s3"]
+    assert plan.steps[1].depends_on == ["s1"]  # inherited through the dropped s2
+    assert "step dropped" in reasons(report)[-1]
+
+
+def test_chain_of_dropped_steps_is_looked_through():
+    steps = [
+        step("s1", "Research."),
+        step("s2", "Costs 5.", ["s1"]),
+        step("s3", "Costs 6.", ["s2"]),
+        step("s4", "Ship.", ["s3"]),
+    ]
+    plan, _ = run(draft(steps))
+    assert plan.steps[-1].depends_on == ["s1"]
+
+
+def test_all_steps_dropped_raises():
+    with pytest.raises(VerificationError) as exc:
+        run(draft([step("s1", "Exports were 50 million.")]))
+    assert exc.value.report.issues
+
+
+def test_step_title_with_data_falls_back_by_kind():
+    plan, report = run(draft([step("s1", "Get quotes.", title="Get 3 quotes", kind="logistics")]))
+    assert plan.steps[0].title == "Logistics"
+    assert not report.clean
+
+
+def test_step_title_with_placeholder_falls_back():
+    plan, _ = run(draft([step("s1", "Exports were {f1}.", title="Exports of {f1}")]))
+    assert plan.steps[0].title == "Research"
+
+
+@pytest.mark.parametrize(
+    "raw,clean", [("S1", "s1"), ("Step 1", "step_1"), ("get-iec", "get_iec"), ("!!", "s1")]
+)
+def test_step_ids_are_cleaned(raw, clean):
+    plan, _ = run(draft([step(raw)]))
+    assert plan.steps[0].id == clean
+
+
+def test_dependencies_follow_cleaned_ids():
+    plan, report = run(draft([step("Step 1"), step("Step 2", depends_on=["Step 1"])]))
+    assert plan.steps[1].depends_on == ["step_1"]
+
+
+def test_dependency_written_in_other_case_still_resolves():
+    plan, _ = run(draft([step("S1"), step("S2", depends_on=["s1"])]))
+    assert plan.steps[1].depends_on == ["s1"]
+
+
+def test_duplicate_ids_are_made_unique():
+    plan, _ = run(draft([step("s1"), step("s1")]))
+    assert [s.id for s in plan.steps] == ["s1", "s1_2"]
+
+
+def test_unknown_and_self_dependencies_removed():
+    plan, report = run(draft([step("s1", depends_on=["s1"]), step("s2", depends_on=["ghost", "s1"])]))
+    assert plan.steps[0].depends_on == []
+    assert plan.steps[1].depends_on == ["s1"]
+    assert sorted(reasons(report)) == ["dependency on itself removed", "dependency on unknown step removed"]
+
+
+def test_cycle_is_broken_at_the_forward_edge():
+    # s1 -> s3 -> s2 -> s1. Only s1 -> s3 points forward in the list.
+    steps = [step("s1", depends_on=["s3"]), step("s2", depends_on=["s1"]), step("s3", depends_on=["s2"])]
+    plan, report = run(draft(steps))
+    assert [s.depends_on for s in plan.steps] == [[], ["s1"], ["s2"]]
+    assert reasons(report) == ["circular dependency removed"]
+
+
+def test_two_separate_cycles_are_both_broken():
+    steps = [step("a", depends_on=["b"]), step("b", depends_on=["a"]),
+             step("c", depends_on=["d"]), step("d", depends_on=["c"])]
+    plan, report = run(draft(steps))
+    assert [s.depends_on for s in plan.steps] == [[], ["a"], [], ["c"]]
+
+
+def test_legit_forward_dependency_without_cycle_is_kept():
+    plan, report = run(draft([step("s1", depends_on=["s2"]), step("s2")]))
+    assert plan.steps[0].depends_on == ["s2"]
+    assert report.clean
+
+
+# ---------- plan title and insufficient data ----------
+
+def test_plan_title_with_number_falls_back():
+    plan, _ = run(draft(title="Export 500 tonnes"))
+    assert plan.title == DEFAULT_TITLE
+
+
+def test_code_gaps_kept_as_is_and_model_gaps_checked():
+    gaps = ["UN Comtrade figures for 2022 to 2025"]  # code-made, may contain years
+    d = draft(insufficient_data=["Freight rates to Dubai", "Duty of 10% on arrival", "{f1} breakdown",
+                                 "freight rates to dubai", "  "])
+    plan, report = run(d, gaps=gaps)
+    assert plan.insufficient_data == ["UN Comtrade figures for 2022 to 2025", "Freight rates to Dubai"]
+    assert len(report.issues) == 2
+
+
+# ---------- frameworks ----------
+
+def fw(groups, title="SWOT for mango exports", framework="swot"):
+    return DraftFramework(framework=framework, title=title,
+                          groups=[DraftClaimGroup(heading=h, claims=c) for h, c in groups])
+
+
+def test_framework_claims_are_checked_one_by_one():
+    d = draft(frameworks=[fw([("Strengths", ["Big base: {f1}.", "Grew 12% last year."])])])
+    plan, report = run(d)
+    (section,) = plan.frameworks
+    assert [c.text for c in section.groups[0].claims] == ["Big base: {f1}."]
+    assert section.title == "SWOT for mango exports"
+    assert len(report.issues) == 1
+
+
+def test_empty_groups_and_frameworks_are_dropped():
+    d = draft(frameworks=[
+        fw([("Strengths", ["Grew 12%."]), ("Weaknesses", ["Short shelf life."])]),
+        fw([("Rivalry", ["About 5 big rivals in the market."])], framework="porter"),
+    ])
+    plan, _ = run(d)
+    assert [f.framework for f in plan.frameworks] == ["swot"]
+    assert [g.heading for g in plan.frameworks[0].groups] == ["Weaknesses"]
+
+
+def test_bad_heading_drops_group_and_bad_title_falls_back():
+    d = draft(frameworks=[fw([("Top 3 threats", ["Rivals are strong."]), ("Threats", ["Pests."])],
+                             title="Porter's 5 forces", framework="porter")])
+    plan, _ = run(d)
+    assert plan.frameworks[0].title == "Porter's Five Forces"
+    assert [g.heading for g in plan.frameworks[0].groups] == ["Threats"]

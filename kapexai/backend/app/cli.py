@@ -19,13 +19,19 @@ from app.llm import LLMError
 from app.pipeline import Evidence, OutOfScope, PlanningFailed, default_pipeline
 from app.planner import NOT_SURE, OTHER_PRODUCT, Answers, UnknownAnswer
 from app.reference import ReferenceStore, ReferenceUnavailable
-from app.schemas import Fact, Plan
+from app.schemas import PLACEHOLDER_RE, Fact, Plan
 from app.settings import load_env
 
 
 def format_sources(facts: Mapping[str, Fact]) -> list[str]:
-    return ["Sources"] + [f"  {{{f.id}}} {f.label}: {f.display()}. {f.source_name}, {f.url}"
+    return ["Sources"] + [f"  [{f.id}] {f.label}: {f.exact()}. {f.source_name}, {f.url}"
                           for f in facts.values()]
+
+
+def render(plan: Plan, text: str) -> str:
+    """Like Plan.render(), with each value marked by its id in the source list: "27 million USD
+    (2025) [f5]"."""
+    return PLACEHOLDER_RE.sub(lambda m: f"{plan.facts[m.group(1)].display()} [{m.group(1)}]", text)
 
 
 def format_gaps(gaps: list[str]) -> list[str]:
@@ -84,12 +90,12 @@ def format_plan(plan: Plan) -> str:
     for n, step in enumerate(plan.steps, 1):
         after = f"  (after {', '.join(step.depends_on)})" if step.depends_on else ""
         lines += [f"{n}. [{step.kind}] {step.title}  <{step.id}>{after}",
-                  f"   {plan.render(step.description)}", ""]
+                  f"   {render(plan, step.description)}", ""]
     for fw in plan.frameworks:
         lines += [fw.title, "-" * len(fw.title)]
         for group in fw.groups:
             lines.append(f"{group.heading}:")
-            lines += [f"  - {plan.render(c.text)}" for c in group.claims]
+            lines += [f"  - {render(plan, c.text)}" for c in group.claims]
         lines.append("")
     if plan.facts:
         lines += format_sources(plan.facts) + [""]

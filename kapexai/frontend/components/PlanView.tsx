@@ -1,4 +1,4 @@
-import { day, displayFact, sourceNumbers } from "@/lib/plan";
+import { day, exactFact, sourceNumbers } from "@/lib/plan";
 import type { Plan } from "@/lib/types";
 import { FactText } from "./FactText";
 import { StepPath } from "./StepPath";
@@ -62,7 +62,7 @@ export function PlanView({ plan, sample }: { plan: Plan; sample: boolean }) {
               <li key={fact.id} id={`source-${fact.id}`}>
                 <span className="source-num" aria-hidden="true">{numbers.get(fact.id)}</span>
                 <div>
-                  <p className="source-value">{displayFact(fact)}</p>
+                  <p className="source-value">{exactFact(fact)}</p>
                   <p>{fact.label}</p>
                   <p className="muted">
                     <a href={fact.url} target="_blank" rel="noopener noreferrer">

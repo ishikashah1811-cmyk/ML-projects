@@ -48,7 +48,7 @@ def test_facts_only_never_builds_claude(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert built == [False] and gen.calls == []
     assert "Target market: United Arab Emirates" in out
-    assert "{f1} Test exports: 50 USD million (2024)" in out
+    assert "[f1] Test exports: 50 USD million (2024)" in out
 
 
 def test_facts_only_shows_gaps_for_unknown_product(monkeypatch, capsys):
@@ -75,7 +75,7 @@ def test_full_run_prints_rendered_plan(monkeypatch, capsys):
     assert cli.main(["export mangoes to United Arab Emirates"]) == 0
     out = capsys.readouterr().out
     assert built == [True]
-    assert "Exports were 50 USD million (2024)." in out
+    assert "Exports were 50 USD million (2024) [f1]." in out
 
 
 def test_questions_lists_official_choices(monkeypatch, capsys):

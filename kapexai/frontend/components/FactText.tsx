@@ -1,4 +1,4 @@
-import { displayFact, splitFacts } from "@/lib/plan";
+import { displayFact, exactFact, splitFacts } from "@/lib/plan";
 import type { Fact } from "@/lib/types";
 
 interface Props {
@@ -22,7 +22,7 @@ export function FactText({ text, facts, numbers }: Props) {
             key={i}
             className="fact"
             href={`#source-${id}`}
-            title={`${fact.label}. Source: ${fact.source_name}`}
+            title={`${fact.label}: ${exactFact(fact)}. Source: ${fact.source_name}`}
             aria-label={`${value}, source ${n}: ${fact.label}`}
           >
             {value}

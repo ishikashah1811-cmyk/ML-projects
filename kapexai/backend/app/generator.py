@@ -30,6 +30,20 @@ A sentence that does is deleted before the user sees it.
 - Do not invent fact ids. If a fact you would need is missing, say so in \
 insufficient_data instead of guessing.
 
+How to use the facts:
+- Say what each number measures in the sentence that uses it, in the words of its label: \
+"India's mango exports to the United Arab Emirates were {f3}", not "trade statistics \
+such as {f3}".
+- A fact means only what its label says. Never present a trade value as a price, a cost, \
+a margin or a benchmark for something else.
+- Use each fact at most once, in the step where it matters most. Start with the facts \
+that answer the user's question: the figure for their target market, how it compares \
+with the biggest partner countries, and how the total changed between the years given \
+("rose from {f2} to {f1}").
+- The figures cover the whole product code named in each label, which can be broader \
+than the user's product (a variety, a grade or a brand). When it is broader, say so \
+once, in words, where the figures are first used.
+
 How to write the plan:
 - Five to ten steps, in the order the user should do them. Use depends_on for steps \
 that cannot start until another is done.

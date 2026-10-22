@@ -85,7 +85,7 @@ def test_request_shape():
     assert set(schema["schema"]["required"]) == {"title", "steps", "insufficient_data"}
     assert "thinking" not in body  # always on for this model; effort is the control
     prompt = body["messages"][0]["content"]
-    assert "{f1}: Value of test exports to all countries = 50,000,000 USD (2024)" in prompt
+    assert "{f1}: Value of test exports to all countries = 50 million USD (2024)" in prompt
     assert "Some gap" in prompt
 
 

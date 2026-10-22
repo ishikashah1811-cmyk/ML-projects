@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { errorMessage } from "../lib/api.ts";
-import { day, displayFact, sourceNumbers, splitFacts, stages } from "../lib/plan.ts";
+import { day, displayFact, exactFact, shortNumber, sourceNumbers, splitFacts, stages } from "../lib/plan.ts";
 import type { Fact, Plan, Step } from "../lib/types.ts";
 
 // NOTE: all values below are made-up test data, not real trade figures.
@@ -64,6 +64,25 @@ test("displayFact matches the backend's Fact.display()", () => {
     assert.equal(displayFact(fact("f1", value, "USD million")), expected);
   }
   assert.equal(displayFact(fact("f1", -3.2, "%")), "-3.2 % (2024)");
+  assert.equal(displayFact(fact("f1", 27006969.36, "USD")), "27 million USD (2024)");
+  assert.equal(exactFact(fact("f1", 27006969.36, "USD")), "27,006,969.36 USD (2024)");
+});
+
+test("shortNumber matches the backend's short_number()", () => {
+  // Same cases as backend/tests/test_schemas.py::test_short_number
+  const cases: [number, string][] = [
+    [27006969.36, "27 million"],
+    [159477262.93, "159.5 million"],
+    [1.2e9, "1.2 billion"],
+    [2450000, "2.5 million"],
+    [-27006969.36, "-27 million"],
+    [999999, "999,999"],
+    [999950000, "1 billion"],
+    [1e12, "1 trillion"],
+    [3.5e15, "3,500,000,000,000,000"],
+    [2.675, "2.68"],
+  ];
+  for (const [value, expected] of cases) assert.equal(shortNumber(value), expected);
 });
 
 test("sourceNumbers follows the order of plan.facts", () => {

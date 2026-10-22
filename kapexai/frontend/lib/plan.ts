@@ -22,11 +22,27 @@ export function splitFacts(text: string, facts: Record<string, Fact>): Segment[]
   return out;
 }
 
-const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const EXACT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const SHORT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  compactDisplay: "long",
+  maximumFractionDigits: 1,
+});
 
-/** Same format as the backend's Fact.display(): "1,234.5 USD (2024)". */
+/** Same as the backend's short_number(): "27 million" from a million up, every digit below. */
+export function shortNumber(value: number): string {
+  const size = Math.abs(value);
+  return size >= 1e6 && size < 1e15 ? SHORT.format(value) : EXACT.format(value);
+}
+
+/** Same as the backend's Fact.display(), for reading: "27 million USD (2025)". */
 export function displayFact(fact: Fact): string {
-  return `${NUMBER.format(fact.value)} ${fact.unit} (${fact.data_period})`;
+  return `${shortNumber(fact.value)} ${fact.unit} (${fact.data_period})`;
+}
+
+/** Same as the backend's Fact.exact(), every digit: "27,006,969.36 USD (2025)". */
+export function exactFact(fact: Fact): string {
+  return `${EXACT.format(fact.value)} ${fact.unit} (${fact.data_period})`;
 }
 
 /** 1-based footnote number for each fact, in the order the plan lists them. */

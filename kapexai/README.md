@@ -57,7 +57,10 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - the top 5 partner countries, and the user's target market if it is not among them
 
    Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap.
-4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON.
+4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON. The prompt asks it to:
+   - say what each number measures, and use each fact at most once
+   - start with the facts that answer the question: the target market, the biggest buyers, the change between years
+   - say when the product code is broader than the user's product
 5. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
    - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
@@ -201,7 +204,7 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 - Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 
 - Steps are grouped into stages by their dependencies. Steps in the same stage can run in parallel.
-- Each `{fact_id}` placeholder becomes the fact's value, unit and period, in the same format as `Fact.display()`. It links to a numbered source list with the source name, URL and retrieval date.
+- Each `{fact_id}` placeholder becomes the fact's value, unit and period, shortened for reading ("27 million USD (2025)", the same as `Fact.display()`). Hovering shows the exact figure. It links to a numbered source list with the exact figure (`Fact.exact()`), the source name, URL and retrieval date.
 - Framework sections (SWOT and so on) render when the plan has them.
 - Insufficient data and disclaimers are always shown.
 
@@ -210,5 +213,6 @@ When the Plan schema changes, update `frontend/lib/types.ts` and rerun `python -
 ## Known limits
 
 - The Comtrade calls (data and reference files) are tested offline with fixtures in Comtrade's format. They have also been run once against the live API (`--check-data` and `--facts-only`).
+- Comtrade's figures stop at six-digit HS codes. A code can be broader than what the user sells: HS 080450 covers all fresh or dried mangoes, guavas and mangosteens, not only Alphonso mangoes. The labels and the plan say so.
 - Product search matches words in Comtrade's official descriptions, so trade names that do not appear there (such as "Alphonso") rely on the reader or the user naming the product in plain words.
 - Small numbers written as words ("get three quotes") pass the verifier on purpose, because they are usually instructions. The prompt forbids stating data that way; the evals (step 8) should measure how often that rule is broken.

@@ -7,6 +7,7 @@ in the real value. `Plan` is the single JSON the backend returns and the fronten
 
 import re
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Literal
 
 from pydantic import (
@@ -36,6 +37,37 @@ def extract_fact_ids(text: str) -> list[str]:
     return list(dict.fromkeys(PLACEHOLDER_RE.findall(text)))
 
 
+# Values from a million up read as "27 million"; below that, and from a quadrillion up, every
+# digit is shown. frontend/lib/plan.ts formats the same way with Intl.NumberFormat, which
+# rounds the shortest decimal form of a value half away from zero; so does _rounded().
+SHORT_WORDS = {6: "million", 9: "billion", 12: "trillion"}
+_WIDE = Context(prec=60)
+
+
+def _rounded(value: Decimal, places: int, *, grouping: bool) -> str:
+    q = value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP, context=_WIDE)
+    text = f"{q:,}" if grouping else f"{q}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def short_number(value: float) -> str:
+    """27006969.36 -> "27 million"; 159477262.93 -> "159.5 million"; 1234.5 -> "1,234.5"."""
+    d = Decimal(repr(value))
+    exp = next((e for e in sorted(SHORT_WORDS, reverse=True) if abs(d) >= Decimal(10) ** e), None)
+    if exp is None or abs(d) >= Decimal(10) ** 15:
+        return exact_number(value)
+    scaled = _rounded(d.scaleb(-exp), 1, grouping=False)
+    if abs(Decimal(scaled)) >= 1000 and exp + 3 in SHORT_WORDS:  # 999.96 million is 1 billion
+        exp += 3
+        scaled = _rounded(d.scaleb(-exp), 1, grouping=False)
+    return f"{scaled} {SHORT_WORDS[exp]}"
+
+
+def exact_number(value: float) -> str:
+    """Up to two decimals, grouped: 27006969.36 -> "27,006,969.36"."""
+    return _rounded(Decimal(repr(value)), 2, grouping=True)
+
+
 class Fact(BaseModel):
     """One sourced data point. Only fetcher code creates these."""
 
@@ -58,8 +90,12 @@ class Fact(BaseModel):
     )
 
     def display(self) -> str:
-        num = f"{self.value:,.2f}".rstrip("0").rstrip(".")
-        return f"{num} {self.unit} ({self.data_period})"
+        """For reading: "27 million USD (2025)"."""
+        return f"{short_number(self.value)} {self.unit} ({self.data_period})"
+
+    def exact(self) -> str:
+        """Every digit, for source lists: "27,006,969.36 USD (2025)"."""
+        return f"{exact_number(self.value)} {self.unit} ({self.data_period})"
 
 
 class Claim(BaseModel):

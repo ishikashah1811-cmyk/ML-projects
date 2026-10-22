@@ -4,7 +4,7 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import DEFAULT_DISCLAIMER, Claim, Fact, Plan, extract_fact_ids
+from app.schemas import DEFAULT_DISCLAIMER, Claim, Fact, Plan, extract_fact_ids, short_number
 
 # NOTE: all values below are made-up test data, not real trade figures.
 
@@ -110,6 +110,24 @@ def test_negative_values_allowed():
 )
 def test_display_formatting(value, expected):
     assert Fact.model_validate(make_fact(value=value)).display() == expected
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    # Same cases as frontend/tests/plan.test.ts ("shortNumber matches the backend's short_number()")
+    [(27006969.36, "27 million"), (159477262.93, "159.5 million"), (1.2e9, "1.2 billion"),
+     (2450000, "2.5 million"), (-27006969.36, "-27 million"), (999999, "999,999"),
+     (999950000, "1 billion"), (1e12, "1 trillion"), (3.5e15, "3,500,000,000,000,000"),
+     (2.675, "2.68")],
+)
+def test_short_number(value, expected):
+    assert short_number(value) == expected
+
+
+def test_display_is_short_and_exact_keeps_every_digit():
+    fact = Fact.model_validate(make_fact(value=27006969.36, unit="USD"))
+    assert fact.display() == "27 million USD (2024)"
+    assert fact.exact() == "27,006,969.36 USD (2024)"
 
 
 # ---------- placeholders ----------

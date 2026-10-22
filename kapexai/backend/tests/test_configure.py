@@ -3,7 +3,7 @@ from dotenv import dotenv_values
 
 from app import configure
 
-MODELS = {"object": "list", "data": [{"id": "llama-3.3-70b-versatile"}, {"id": "other-model"}]}
+MODELS = {"object": "list", "data": [{"id": "openai/gpt-oss-120b"}, {"id": "other-model"}]}
 
 
 def serve(status=200, body=None, seen=None):
@@ -28,7 +28,7 @@ def test_groq_is_the_default_and_keeps_other_settings(tmp_path):
     assert env["KAPEXAI_LLM_PROVIDER"] == "openai_compatible"
     assert env["KAPEXAI_LLM_BASE_URL"] == "https://api.groq.com/openai/v1"
     assert env["KAPEXAI_LLM_API_KEY"] == "gsk_secret"
-    assert env["KAPEXAI_MODEL"] == "llama-3.3-70b-versatile"
+    assert env["KAPEXAI_MODEL"] == "openai/gpt-oss-120b"
     assert env["KAPEXAI_DEFAULT_HOME"] == "IND"  # untouched
     assert "You're ready" in out
 
@@ -57,7 +57,7 @@ def test_rejected_key_is_reported(tmp_path):
 def test_unknown_model_lists_the_ones_offered(tmp_path):
     _, out, env = run(tmp_path, ["1", "retired-model"])
     assert env["KAPEXAI_MODEL"] == "retired-model"
-    assert "not offered" in out and "llama-3.3-70b-versatile" in out
+    assert "not offered" in out and "openai/gpt-oss-120b" in out
 
 
 def test_ollama_needs_no_key(tmp_path):

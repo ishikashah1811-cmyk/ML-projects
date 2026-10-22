@@ -34,7 +34,7 @@ class Option:
 # Suggested starting points; the same values as in .env.example, and all can be changed later.
 OPTIONS = {
     "1": Option("Groq, free tier (recommended)", "openai_compatible", "https://api.groq.com/openai/v1",
-                "llama-3.3-70b-versatile", "KAPEXAI_LLM_API_KEY", "from https://console.groq.com/keys"),
+                "openai/gpt-oss-120b", "KAPEXAI_LLM_API_KEY", "from https://console.groq.com/keys"),
     "2": Option("Ollama, free, runs on this computer", "openai_compatible", "http://localhost:11434/v1",
                 "llama3.1", None),
     "3": Option("Claude, paid (needs API credits)", "anthropic", None, "claude-opus-5-5",

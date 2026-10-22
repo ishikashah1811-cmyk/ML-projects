@@ -149,7 +149,7 @@ Edit `.env` by hand for everything else.
 | `KAPEXAI_REFERENCE_TTL_HOURS` | `168` | how long before the code lists are downloaded again |
 | `KAPEXAI_MODEL` | `claude-opus-5-5` for Claude; required otherwise | plan generator model |
 | `KAPEXAI_READER_MODEL` | same as `KAPEXAI_MODEL` | request reader model |
-| `KAPEXAI_MAX_TOKENS` / `KAPEXAI_READER_MAX_TOKENS` | 16000 / 4000 for Claude, 4096 / 1024 otherwise | output limits; free tiers count them against per-minute limits |
+| `KAPEXAI_MAX_TOKENS` / `KAPEXAI_READER_MAX_TOKENS` | 16000 / 4000 for Claude, 4096 / 2048 otherwise | output limits; free tiers count them against per-minute limits |
 | `KAPEXAI_EFFORT` / `KAPEXAI_READER_EFFORT` | `medium` / `low` | Claude only |
 | `KAPEXAI_CORS_ORIGINS` | `http://localhost:3000` | comma-separated, for the frontend |
 

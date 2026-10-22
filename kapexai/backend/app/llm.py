@@ -213,12 +213,13 @@ def settings_from_env() -> LLMSettings:
         llm, default_model, plan_tokens, reader_tokens = ClaudeLLM(), DEFAULT_MODEL, 16000, 4000
     elif provider == "openai_compatible":
         llm = OpenAICompatibleLLM(env("KAPEXAI_LLM_BASE_URL"), env("KAPEXAI_LLM_API_KEY"))
-        # Free tiers count the requested maximum against their per-minute limits: ask for less.
-        default_model, plan_tokens, reader_tokens = "", 4096, 1024
+        # Free tiers count the requested maximum against their per-minute limits: ask for less,
+        # but leave the reader room for models that think before they answer (gpt-oss).
+        default_model, plan_tokens, reader_tokens = "", 4096, 2048
     else:
         llm = UnconfiguredLLM(
             f"KAPEXAI_LLM_PROVIDER is '{provider}'; use 'anthropic' or 'openai_compatible'")
-        default_model, plan_tokens, reader_tokens = "", 4096, 1024
+        default_model, plan_tokens, reader_tokens = "", 4096, 2048
     plan_model = env("KAPEXAI_MODEL") or default_model
     return LLMSettings(
         llm=llm,

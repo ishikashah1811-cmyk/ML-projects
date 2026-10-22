@@ -179,7 +179,7 @@ def test_free_provider_from_env(env):
     assert isinstance(s.llm, OpenAICompatibleLLM)
     assert (s.llm.base_url, s.llm.api_key) == ("https://api.groq.com/openai/v1", "gsk-test")
     assert (s.plan_model, s.reader_model) == ("some-free-model", "some-free-model")
-    assert (s.plan_max_tokens, s.reader_max_tokens) == (4096, 1024)  # free tiers count these
+    assert (s.plan_max_tokens, s.reader_max_tokens) == (4096, 2048)  # free tiers count these
 
 
 def test_reader_model_and_limits_can_differ(env):

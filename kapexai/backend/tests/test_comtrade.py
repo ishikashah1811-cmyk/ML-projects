@@ -26,6 +26,7 @@ def no_comtrade_settings(monkeypatch):
 
 def make_fetcher(handler, **kwargs) -> ComtradeFetcher:
     client = httpx.Client(transport=httpx.MockTransport(handler))
+    kwargs.setdefault("sleep", lambda seconds: None)  # tests never really wait
     return ComtradeFetcher(client, now=lambda: NOW, **kwargs)
 
 
@@ -176,6 +177,61 @@ def test_null_values_are_skipped_not_invented():
 def test_http_error_raises_fetch_error(status):
     with pytest.raises(FetchError):
         run(serve({"error": "busy"}, status=status))
+
+
+RATE_LIMITED = {"statusCode": 429, "message": "Rate limit is exceeded. Try again in 2 seconds."}
+
+
+def busy_then(handler, times=1, **response):
+    """Comtrade's 429 for the first `times` requests, then `handler`."""
+    calls = []
+
+    def wrapped(request):
+        calls.append(request)
+        if len(calls) <= times:
+            return httpx.Response(429, **(response or {"json": RATE_LIMITED}))
+        return handler(request)
+    return wrapped, calls
+
+
+def test_rate_limit_waits_as_asked_and_tries_again():
+    handler, calls = busy_then(serve(FIXTURE))
+    waits = []
+    facts, gaps = run(handler, sleep=waits.append)
+    assert facts and gaps == []
+    assert waits == [2.0]
+    assert len(calls) == 4  # 2025 twice, then 2024 and 2023
+
+
+def test_rate_limit_honours_retry_after_header():
+    handler, _ = busy_then(serve(FIXTURE), headers={"Retry-After": "3"}, text="")
+    waits = []
+    run(handler, sleep=waits.append)
+    assert waits == [3.0]
+
+
+def test_rate_limit_without_a_hint_backs_off():
+    handler, _ = busy_then(serve(FIXTURE), times=3, text="slow down")
+    waits = []
+    facts, _ = run(handler, sleep=waits.append)
+    assert facts and waits == [1.0, 2.0, 4.0]
+
+
+def test_rate_limit_gives_up_after_the_retries():
+    handler, calls = busy_then(serve(FIXTURE), times=99)
+    waits = []
+    with pytest.raises(FetchError, match="429"):
+        run(handler, sleep=waits.append, retries=2)
+    assert (len(calls), waits) == (3, [2.0, 2.0])
+
+
+def test_long_wait_is_reported_not_waited_for():
+    body = {"statusCode": 429, "message": "Out of call volume quota. Try again in 3600 seconds."}
+    handler, calls = busy_then(serve(FIXTURE), json=body)
+    waits = []
+    with pytest.raises(FetchError, match="3600 seconds"):
+        run(handler, sleep=waits.append)
+    assert (len(calls), waits) == (1, [])
 
 
 def test_api_error_field_raises_fetch_error():

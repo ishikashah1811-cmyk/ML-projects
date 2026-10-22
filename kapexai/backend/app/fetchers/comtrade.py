@@ -7,7 +7,10 @@ Values are kept exactly as Comtrade reports them: `primaryValue` in USD, `netWgt
 """
 
 import json
+import logging
 import os
+import re
+import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 
@@ -17,6 +20,8 @@ from app.fetchers.base import FactBook, FetchError
 from app.planner import TradeQuery
 from app.reference import NON_COUNTRY_CODES
 
+log = logging.getLogger(__name__)
+
 PREVIEW_URL = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
 KEYED_URL = "https://comtradeapi.un.org/data/v1/get/C/A/HS"
 KEY_HEADER = "Ocp-Apim-Subscription-Key"
@@ -25,6 +30,7 @@ WORLD = 0
 NON_COUNTRY_PARTNERS = NON_COUNTRY_CODES
 FLOW_CODES = {"export": "X", "import": "M"}
 QUOTE_KEYS = ("refYear", "reporterCode", "flowCode", "cmdCode", "partnerCode", "primaryValue", "netWgt")
+RETRY_HINT_RE = re.compile(r"try again in (\d+(?:\.\d+)?) second", re.IGNORECASE)
 
 
 def _number(row: dict, key: str) -> float | None:
@@ -56,6 +62,16 @@ def _quote(row: dict) -> str:
     return json.dumps({k: row.get(k) for k in QUOTE_KEYS if k in row})
 
 
+def _retry_after(response: httpx.Response) -> float | None:
+    """Seconds Comtrade asks us to wait: the Retry-After header, or "Try again in 2 seconds"."""
+    try:
+        return float(response.headers.get("Retry-After", ""))
+    except ValueError:
+        pass
+    match = RETRY_HINT_RE.search(response.text)
+    return float(match.group(1)) if match else None
+
+
 class ComtradeFetcher:
     def __init__(
         self,
@@ -66,11 +82,18 @@ class ComtradeFetcher:
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         api_key: str | None = None,
         url: str | None = None,
+        retries: int = 3,
+        max_wait: float = 10,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        """`retries` and `max_wait` (seconds) cover Comtrade's short rate-limit pauses (429)."""
         self.client = client or httpx.Client(timeout=30)
         self.years = years
         self.top_n = top_n
         self.now = now
+        self.retries = retries
+        self.max_wait = max_wait
+        self.sleep = sleep
         self.api_key = api_key if api_key is not None else os.environ.get("COMTRADE_API_KEY") or None
         self.url = url or os.environ.get("COMTRADE_DATA_URL") or (KEYED_URL if self.api_key else PREVIEW_URL)
 
@@ -166,10 +189,24 @@ class ComtradeFetcher:
             },
         )
 
+    def _send(self, url: httpx.URL) -> httpx.Response:
+        """Waits and asks again when Comtrade asks for a short pause; a long one is left as an error."""
+        headers = {KEY_HEADER: self.api_key} if self.api_key else {}
+        response = self.client.get(url, headers=headers)
+        for attempt in range(self.retries):
+            if response.status_code != 429:
+                break
+            wait = _retry_after(response) or 2.0**attempt
+            if wait > self.max_wait:
+                break  # a quota, not a pause: report it rather than hang
+            log.info("UN Comtrade rate limit; trying again in %g seconds", wait)
+            self.sleep(wait)
+            response = self.client.get(url, headers=headers)
+        return response
+
     def _get(self, url: httpx.URL) -> list[dict]:
         try:
-            headers = {KEY_HEADER: self.api_key} if self.api_key else {}
-            response = self.client.get(url, headers=headers)
+            response = self._send(url)
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPStatusError as e:

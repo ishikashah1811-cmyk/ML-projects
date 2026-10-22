@@ -76,26 +76,29 @@ class ComtradeFetcher:
 
     def fetch(self, query: TradeQuery, book: FactBook) -> list[str]:
         retrieved_at = self.now()
-        # Comtrade lags by a year or more, so ask for several recent years and use the latest.
+        # Comtrade lags by a year or more, so look at several recent years and use the latest.
         periods = [retrieved_at.year - i for i in range(1, self.years + 1)]
-        url = httpx.URL(
-            self.url,
-            params={
-                "reporterCode": query.reporter.code,
-                "period": ",".join(map(str, periods)),
-                "cmdCode": query.product.code,
-                "flowCode": FLOW_CODES[query.flow],
-                "partner2Code": 0,
-                "customsCode": "C00",
-                "motCode": 0,
-                "includeDesc": "true",
-            },
-        )
         by_year: dict[int, dict[int, dict]] = {}
-        for row in self._get(url):
-            year, partner = _year(row), row.get("partnerCode")
-            if year is not None and isinstance(partner, int):
-                by_year.setdefault(year, {})[partner] = row
+        source: dict[int, httpx.URL] = {}
+
+        def load(years: list[int]) -> None:
+            url = self._url(query, years)
+            for row in self._get(url):
+                year, partner = _year(row), row.get("partnerCode")
+                if year is not None and isinstance(partner, int):
+                    by_year.setdefault(year, {})[partner] = row
+                    source[year] = url
+
+        if self.api_key:
+            load(periods)  # the subscription endpoint takes several years in one request
+        else:
+            # The free preview takes one year per request ("Maximum number of periods for
+            # preview is 1"): newest first, then the year before the first one with data.
+            for year in periods:
+                load([year])
+                if WORLD in by_year.get(year, {}):
+                    load([year - 1])
+                    break
 
         desc = query.product.description
         product = f"{desc[:1].lower()}{desc[1:]} (HS {query.product.code})"
@@ -116,7 +119,7 @@ class ComtradeFetcher:
                     value=value,
                     unit=unit,
                     source_name=SOURCE_NAME,
-                    url=str(url),
+                    url=str(source[period]),
                     data_period=str(period),
                     retrieved_at=retrieved_at,
                     quote=_quote(row),
@@ -147,6 +150,21 @@ class ComtradeFetcher:
             else:
                 gaps.append(f"UN Comtrade figures for {what} {prep} {focus.name} in {year}")
         return gaps
+
+    def _url(self, query: TradeQuery, years: list[int]) -> httpx.URL:
+        return httpx.URL(
+            self.url,
+            params={
+                "reporterCode": query.reporter.code,
+                "period": ",".join(map(str, years)),
+                "cmdCode": query.product.code,
+                "flowCode": FLOW_CODES[query.flow],
+                "partner2Code": 0,
+                "customsCode": "C00",
+                "motCode": 0,
+                "includeDesc": "true",
+            },
+        )
 
     def _get(self, url: httpx.URL) -> list[dict]:
         try:

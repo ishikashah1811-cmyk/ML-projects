@@ -29,11 +29,19 @@ def make_fetcher(handler, **kwargs) -> ComtradeFetcher:
     return ComtradeFetcher(client, now=lambda: NOW, **kwargs)
 
 
-def serve(payload, status=200, seen=None):
+def serve(payload, status=200, seen=None, max_periods=None):
+    """Answers like Comtrade: only rows for the requested periods, and the preview's limit."""
     def handler(request: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(request)
-        return httpx.Response(status, json=payload)
+        periods = request.url.params.get("period", "").split(",")
+        if max_periods is not None and len(periods) > max_periods:
+            return httpx.Response(400, json={"error": "Maximum number of periods for preview is 1",
+                                             "details": None})
+        if status != 200 or not isinstance(payload, dict) or "data" not in payload:
+            return httpx.Response(status, json=payload)
+        rows = [r for r in payload["data"] if str(r.get("refYear")) in periods]
+        return httpx.Response(status, json={**payload, "data": rows})
     return handler
 
 
@@ -43,18 +51,37 @@ def run(handler, focus=None, **kwargs):
     return book.facts, gaps
 
 
-def test_request_asks_for_totals_over_recent_years():
+def test_preview_asks_one_year_at_a_time_newest_first():
     seen = []
-    run(serve(FIXTURE, seen=seen))
-    (request,) = seen
-    assert str(request.url).startswith(PREVIEW_URL)
-    params = request.url.params
-    assert params["reporterCode"] == "699"
-    assert params["cmdCode"] == "080450"
-    assert params["flowCode"] == "X"
-    assert params["period"] == "2025,2024,2023,2022"
+    facts, gaps = run(serve(FIXTURE, seen=seen, max_periods=1))
+    assert [r.url.params["period"] for r in seen] == ["2025", "2024", "2023"]
+    assert facts and gaps == []
+    params = seen[0].url.params
+    assert str(seen[0].url).startswith(PREVIEW_URL)
+    assert (params["reporterCode"], params["cmdCode"], params["flowCode"]) == ("699", "080450", "X")
     assert (params["partner2Code"], params["customsCode"], params["motCode"]) == ("0", "C00", "0")
     assert "partnerCode" not in params  # all partners, so we can rank them
+
+
+def test_preview_stops_asking_once_it_finds_data():
+    seen = []
+    run(serve(FIXTURE, seen=seen))
+    assert len(seen) == 3  # 2025 (nothing yet), 2024 (data), 2023 (previous year)
+
+
+def test_with_key_all_years_go_in_one_request(monkeypatch):
+    monkeypatch.setenv("COMTRADE_API_KEY", "secret-123")
+    seen = []
+    facts, _ = run(serve(FIXTURE, seen=seen))
+    (request,) = seen
+    assert request.url.params["period"] == "2025,2024,2023,2022"
+    assert facts["f2"].data_period == "2023"
+
+
+def test_each_fact_links_to_the_request_its_number_came_from():
+    facts, _ = run(serve(FIXTURE, max_periods=1))
+    assert "period=2024" in str(facts["f1"].url)
+    assert "period=2023" in str(facts["f2"].url)  # the previous year's total
 
 
 def test_uses_latest_year_with_a_world_total():
@@ -124,9 +151,11 @@ def test_ids_continue_across_fetches_in_one_book():
 
 def test_no_world_row_is_a_gap():
     payload = {"data": [r for r in FIXTURE["data"] if r["partnerCode"] != 0], "error": ""}
-    facts, gaps = run(serve(payload))
+    seen = []
+    facts, gaps = run(serve(payload, seen=seen))
     assert facts == {}
     assert len(gaps) == 1 and "2022 to 2025" in gaps[0]
+    assert [r.url.params["period"] for r in seen] == ["2025", "2024", "2023", "2022"]
 
 
 def test_empty_data_is_a_gap():
@@ -171,8 +200,8 @@ def test_network_failure_raises_fetch_error():
 def test_without_key_uses_preview_and_sends_no_key_header():
     seen = []
     run(serve(FIXTURE, seen=seen))
-    assert str(seen[0].url).startswith(PREVIEW_URL)
-    assert KEY_HEADER not in seen[0].headers
+    assert all(str(r.url).startswith(PREVIEW_URL) for r in seen)
+    assert all(KEY_HEADER not in r.headers for r in seen)
 
 
 def test_with_key_uses_subscription_endpoint_and_header_but_url_has_no_key(monkeypatch):

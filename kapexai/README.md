@@ -58,13 +58,14 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - net weight
    - the top 5 partner countries, and the user's target market if it is not among them
 
-   Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap.
-4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON. The prompt asks it to:
+   Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap. Each fact is tagged (measure, partner, whether it is the target market) so the website can chart it.
+4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a short summary, and five to eight steps. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
+   - write plainly to "you", without filler words, and describe an agency rather than name one it is not sure exists
    - say what each number measures, and use each fact at most once
    - start with the facts that answer the question: the target market, the biggest buyers, the change between years
    - say when the product code is broader than the user's product
 5. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
-   - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder.
+   - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder. The summary, first actions and "done when" lines are checked the same way, and a "needs" item with data in it is dropped.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
    - A title that carries data falls back to a neutral title.
    - It cleans step ids, removes unknown and self dependencies, and breaks any cycle.
@@ -74,6 +75,7 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - It also asks once more when the verifier had to drop sentences or steps, quoting them, and keeps the plan that lost less. If that second call fails, the first plan is kept.
    - Plans with trade figures say which HS code the figures cover, since it can be broader than the user's product.
    - If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
+7. **Follow-up questions** (`app/ask.py`): `POST /ask` answers a question about a plan from its steps and facts. The answer goes through the same sentence check, so it can only quote sourced numbers; off-topic questions are declined.
 
 ## Layout
 
@@ -84,20 +86,22 @@ backend/
     reference.py     Comtrade's official code lists: download, cache, product search, country lookup
     reader.py        LLM reading (scope, product, countries); RuleReader without an LLM
     planner.py       reading + lists + answers → Intent → TradeQuery list
-    intake.py        questions and what we understood
+    intake.py        questions, what we understood, the country lists
+    ask.py           follow-up questions about a plan
     fetchers/        FactBook (fact ids), ComtradeFetcher
     draft.py         what the LLM writes (looser than Plan, so slips can be repaired)
     llm.py           the LLM: Claude or any OpenAI-compatible API (Groq, Ollama), from .env
     generator.py     action-path prompt
     verifier.py      draft + facts → Plan + VerificationReport
     pipeline.py      end to end; default_pipeline() builds it from the environment
-    main.py          FastAPI: GET /health, POST /intake, POST /plan
+    main.py          FastAPI: GET /health, POST /intake, POST /plan, GET /countries, POST /ask
     cli.py           try it from the terminal
     configure.py     python -m app.configure: writes the LLM settings into .env
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
-  components/        Planner (form + flow), Questions, PlanView, StepPath, FactText
+  components/        Planner (form + flow), Questions, PlanView, MarketChart, StepPath, ChangePlan,
+                     AskBox, FactText
   lib/               types.ts (mirrors the backend), plan.ts and intake.ts (pure helpers), api.ts
   mocks/             sample-plan.json (made-up numbers, labelled as such)
   tests/             node --test
@@ -187,6 +191,10 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 - 503: the LLM or Comtrade's code lists cannot be reached
 - 502: no draft survives verification after the retry
 
+**`GET /countries`** returns Comtrade's lists as `reporters` and `partners` (value and label), for changing the home country or market after a plan.
+
+**`POST /ask`** takes `{"plan": <Plan JSON>, "question": "...", "history": [{"question": "...", "answer": "..."}]}` (history is optional, at most six earlier turns). It returns `status` (`answered`, `out_of_scope` or `no_answer`) and `answer`, which may hold `{fact_id}` placeholders for the plan's facts. 503 when the LLM cannot be reached.
+
 ## Build order
 
 1. Fact + Plan schemas (done)
@@ -210,7 +218,12 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 - Answers go back to `/intake`, which may ask a follow-up, for example after the product is described again.
 - Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 
+- **This plan is for** shows the direction, product, home country and market. **Change** edits them (the product in your own words, the countries from Comtrade's lists) and makes a new plan.
+- The **summary** comes first.
+- **The market in numbers**: tiles for the total, the change from the previous year and the target market's share (computed from two sourced facts, both cited), and a bar chart of partner countries with the target highlighted. Hover or focus a bar for the exact figure; "Show as table" gives the same data as a table.
+- **Your action path**: tick steps off. A progress bar, "Next up" and a "Start here" badge show what can start now. Ticks are saved in this browser only. Each step opens ("How to do it") to show what to do first, when it is done and what you need.
 - Steps are grouped into stages by their dependencies. Steps in the same stage can run in parallel.
+- **Ask about your plan**: suggested questions, or your own. Answers link their numbers to the sources like the plan does.
 - Each `{fact_id}` placeholder becomes the fact's value, unit and period, shortened for reading ("27 million USD (2025)", the same as `Fact.display()`). Hovering shows the exact figure. It links to a numbered source list with the exact figure (`Fact.exact()`), the source name, URL and retrieval date.
 - Framework sections (SWOT and so on) render when the plan has them.
 - Insufficient data and disclaimers are always shown.

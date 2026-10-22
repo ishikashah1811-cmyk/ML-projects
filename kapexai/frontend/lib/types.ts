@@ -97,6 +97,12 @@ export interface Understood {
   counterpart: Choice | null;
 }
 
+/** GET /countries: Comtrade's official lists. */
+export interface Countries {
+  reporters: Option[];
+  partners: Option[];
+}
+
 export interface Intake {
   query: string;
   status: "ready" | "needs_input" | "out_of_scope";

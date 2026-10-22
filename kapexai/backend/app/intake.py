@@ -67,6 +67,17 @@ def _countries(countries: list[Country], exclude: Country | None = None) -> list
     return [Option(value=c.key, label=c.name) for c in countries if c != exclude]
 
 
+class Countries(BaseModel):
+    """Comtrade's official lists, for changing the home country or market after a plan."""
+
+    reporters: list[Option] = Field(description="Countries a business can be based in (home)")
+    partners: list[Option] = Field(description="Countries to sell to or buy from (market)")
+
+
+def countries(ref: ReferenceData) -> Countries:
+    return Countries(reporters=_countries(ref.reporters), partners=_countries(ref.partners))
+
+
 def questions_for(intent: Intent, ref: ReferenceData, answers: Answers | None = None) -> list[Question]:
     """What to ask. Product and home country are required when missing; the market is not.
     Questions the user already answered are not asked again."""

@@ -1,7 +1,8 @@
 """HTTP API. Run with: uvicorn app.main:app --reload
 
-POST /intake  what we understood from the query, and any questions to ask first
-POST /plan    the verified Plan; send the answers to those questions with it
+POST /intake    what we understood from the query, and any questions to ask first
+POST /plan      the verified Plan; send the answers to those questions with it
+GET /countries  Comtrade's country lists, for changing the home country or market
 """
 
 import logging
@@ -12,7 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.intake import Intake
+from app.intake import Countries, Intake
 from app.llm import LLMError
 from app.pipeline import OutOfScope, PlanningFailed, PlanPipeline, default_pipeline
 from app.planner import Answers, UnknownAnswer
@@ -50,6 +51,15 @@ def get_pipeline() -> PlanPipeline:
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/countries", response_model=Countries)
+def countries(pipeline: PlanPipeline = Depends(get_pipeline)) -> Countries:
+    try:
+        return pipeline.countries()
+    except ReferenceUnavailable as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail=NO_CODE_LISTS) from e
 
 
 @app.post("/intake", response_model=Intake)

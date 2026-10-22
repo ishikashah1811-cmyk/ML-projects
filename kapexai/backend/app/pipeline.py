@@ -9,7 +9,7 @@ from typing import Protocol
 from app.fetchers import ComtradeFetcher
 from app.fetchers.base import FactBook, FetchError, TradeFetcher
 from app.generator import ActionPathGenerator, DraftGenerator
-from app.intake import Intake, questions_for, understood
+from app.intake import Countries, Intake, countries, questions_for, understood
 from app.llm import BadOutputError, LLMError, RefusalError, settings_from_env
 from app.planner import Answers, Intent, build_intent, intent_gaps, trade_queries
 from app.reader import DECLINED_REASON, LLMReader, Reader, Reading, RuleReader
@@ -115,6 +115,9 @@ class PlanPipeline:
         questions = questions_for(intent, self.reference.get(), answers)
         status = "needs_input" if any(q.required for q in questions) else "ready"
         return Intake(query=query, status=status, understood=understood(intent), questions=questions)
+
+    def countries(self) -> Countries:
+        return countries(self.reference.get())
 
     def facts(self, query: str, answers: Answers | None = None) -> Evidence:
         return gather_facts(self.understand(query, answers), self.fetcher)

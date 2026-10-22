@@ -124,3 +124,16 @@ def test_intake_when_claude_is_unavailable_is_503(client):
     response = client.post("/intake", json={"query": "export mangoes"})
     assert response.status_code == 503
     assert "no key" not in response.text
+
+
+def test_countries_come_from_the_official_lists(client):
+    use(good_draft())
+    body = client.get("/countries").json()
+    assert {"value": "IND", "label": "India"} in body["reporters"]
+    assert {"value": "ARE", "label": "United Arab Emirates"} in body["partners"]
+    assert [o["label"] for o in body["partners"]] == sorted(o["label"] for o in body["partners"])
+
+
+def test_countries_unavailable_is_503(client):
+    use(good_draft(), reference=StaticReference(error=ReferenceUnavailable("down")))
+    assert client.get("/countries").status_code == 503

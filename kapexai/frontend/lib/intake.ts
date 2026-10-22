@@ -30,3 +30,27 @@ export function mergeAnswers(answers: Answers, values: Values): Answers {
   }
   return out;
 }
+
+/** What the user can change after a plan. Empty strings mean "keep it as it is". */
+export interface Changes {
+  direction: "export" | "import";
+  product: string;
+  home: string;
+  market: string;
+}
+
+/**
+ * The answers for a new plan. A product described again replaces an earlier product choice,
+ * since the backend prefers a chosen code over a description.
+ */
+export function replanAnswers(answers: Answers, changes: Changes): Answers {
+  const out: Answers = { ...answers, direction: changes.direction };
+  if (changes.home) out.home = changes.home;
+  if (changes.market) out.market = changes.market;
+  const product = changes.product.trim();
+  if (product) {
+    delete out.product;
+    out.product_query = product;
+  }
+  return out;
+}

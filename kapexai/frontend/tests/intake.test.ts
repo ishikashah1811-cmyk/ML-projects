@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { asRadio, initialValues, mergeAnswers, missingRequired } from "../lib/intake.ts";
+import { asRadio, initialValues, mergeAnswers, missingRequired, replanAnswers } from "../lib/intake.ts";
 import type { Question } from "../lib/types.ts";
 
 const q = (id: Question["id"], extra: Partial<Question> = {}): Question => ({
@@ -35,4 +35,16 @@ test("product choices are radio buttons; countries and text are not", () => {
   assert.equal(asRadio(q("home")), false);
   assert.equal(asRadio(q("market")), false);
   assert.equal(asRadio(q("product_query", { kind: "text" })), false);
+});
+
+test("replanAnswers keeps earlier answers and applies the changes", () => {
+  const before = { product: "080450", market: "ARE", home: "IND" };
+  assert.deepEqual(replanAnswers(before, { direction: "export", product: "", home: "", market: "GBR" }), {
+    product: "080450", market: "GBR", home: "IND", direction: "export",
+  });
+});
+
+test("a product described again replaces the earlier product choice", () => {
+  const after = replanAnswers({ product: "080450" }, { direction: "import", product: "  cashew nuts ", home: "IND", market: "not_sure" });
+  assert.deepEqual(after, { direction: "import", product_query: "cashew nuts", home: "IND", market: "not_sure" });
 });

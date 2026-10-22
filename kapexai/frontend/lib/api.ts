@@ -1,4 +1,4 @@
-import type { Answers, Intake, Plan } from "./types";
+import type { Answers, Countries, Intake, Plan } from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -11,15 +11,15 @@ export function errorMessage(status: number, detail: unknown): string {
   return `Something went wrong on the server (error ${status}). Please try again.`;
 }
 
-async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+async function call<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    });
+    response = await fetch(
+      `${API_BASE}${path}`,
+      body === undefined
+        ? { signal }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal },
+    );
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new PlanError(`Could not reach the KapexAI server at ${API_BASE}. Is the backend running?`);
@@ -37,9 +37,14 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
 
 /** What the backend understood, and what it needs to ask. Fetches no trade data. */
 export function requestIntake(query: string, answers: Answers, signal?: AbortSignal): Promise<Intake> {
-  return post<Intake>("/intake", { query, answers }, signal);
+  return call<Intake>("/intake", { query, answers }, signal);
 }
 
 export function requestPlan(query: string, answers: Answers, signal?: AbortSignal): Promise<Plan> {
-  return post<Plan>("/plan", { query, answers }, signal);
+  return call<Plan>("/plan", { query, answers }, signal);
+}
+
+/** Comtrade's country lists, for changing the home country or market. */
+export function requestCountries(signal?: AbortSignal): Promise<Countries> {
+  return call<Countries>("/countries", undefined, signal);
 }

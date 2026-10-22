@@ -7,7 +7,7 @@ import { type Values, mergeAnswers } from "@/lib/intake";
 import { planKey } from "@/lib/plan";
 import type { Answers, Intake, Plan } from "@/lib/types";
 import sample from "@/mocks/sample-plan.json";
-import { PlanView } from "./PlanView";
+import { type PlanContext, PlanView } from "./PlanView";
 import { Questions } from "./Questions";
 
 const SAMPLE_PLAN = sample as Plan;
@@ -24,13 +24,14 @@ type State =
   | { status: "asking"; intake: Intake; answers: Answers; round: number }
   | { status: "planning" }
   | { status: "error"; message: string }
-  | { status: "done"; plan: Plan; sample: boolean };
+  | { status: "done"; plan: Plan; sample: boolean; context: PlanContext | null };
 
 export function Planner() {
   const [query, setQuery] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
   const controller = useRef<AbortController | null>(null);
   const round = useRef(0);
+  const status = useRef<HTMLDivElement>(null);
   const busy = state.status === "reading" || state.status === "planning";
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -53,7 +54,9 @@ export function Planner() {
         return;
       }
       setState({ status: "planning" });
-      setState({ status: "done", plan: await requestPlan(text, answers, current.signal), sample: false });
+      const plan = await requestPlan(text, answers, current.signal);
+      const context = { query: text, answers, understood: intake.understood };
+      setState({ status: "done", plan, sample: false, context });
     } catch (error) {
       if (current.signal.aborted) return;
       const message = error instanceof PlanError ? error.message : "Something went wrong. Please try again.";
@@ -73,6 +76,12 @@ export function Planner() {
   function answer(values: Values) {
     if (state.status !== "asking") return;
     advance(state.intake.query, mergeAnswers(state.answers, values));
+  }
+
+  function replan(answers: Answers) {
+    if (state.status !== "done" || !state.context) return;
+    advance(state.context.query, answers);
+    status.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   function cancel() {
@@ -128,13 +137,13 @@ export function Planner() {
         <button
           type="button"
           className="link"
-          onClick={() => setState({ status: "done", plan: SAMPLE_PLAN, sample: true })}
+          onClick={() => setState({ status: "done", plan: SAMPLE_PLAN, sample: true, context: null })}
         >
           See a sample plan
         </button>
       </p>
 
-      <div aria-live="polite">
+      <div aria-live="polite" ref={status}>
         {state.status === "reading" && <Waiting message="Reading your idea…" onCancel={cancel} />}
         {state.status === "planning" && (
           <Waiting
@@ -160,7 +169,15 @@ export function Planner() {
         />
       )}
 
-      {state.status === "done" && <PlanView key={planKey(state.plan)} plan={state.plan} sample={state.sample} />}
+      {state.status === "done" && (
+        <PlanView
+          key={planKey(state.plan)}
+          plan={state.plan}
+          sample={state.sample}
+          context={state.context}
+          onReplan={replan}
+        />
+      )}
     </main>
   );
 }

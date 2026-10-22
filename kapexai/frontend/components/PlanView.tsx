@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 import { day, exactFact, planKey, sourceNumbers } from "@/lib/plan";
-import type { Plan } from "@/lib/types";
+import type { Answers, Plan, Understood } from "@/lib/types";
+import { ChangePlan } from "./ChangePlan";
 import { FactText } from "./FactText";
 import { MarketChart } from "./MarketChart";
 import { StepPath } from "./StepPath";
@@ -26,8 +27,22 @@ function saveDone(key: string, done: Set<string>): void {
   }
 }
 
+/** What a plan was made from, so it can be changed and made again, or asked about. */
+export interface PlanContext {
+  query: string;
+  answers: Answers;
+  understood: Understood | null;
+}
+
+interface Props {
+  plan: Plan;
+  sample: boolean;
+  context: PlanContext | null;
+  onReplan: (answers: Answers) => void;
+}
+
 /** Render with key={planKey(plan)} so a new plan starts from its own saved ticks. */
-export function PlanView({ plan, sample }: { plan: Plan; sample: boolean }) {
+export function PlanView({ plan, sample, context, onReplan }: Props) {
   const numbers = sourceNumbers(plan);
   const facts = Object.values(plan.facts);
   const storageKey = `kapexai:done:${planKey(plan)}`;
@@ -57,6 +72,10 @@ export function PlanView({ plan, sample }: { plan: Plan; sample: boolean }) {
         <h2>{plan.title}</h2>
         <p className="muted">You asked: “{plan.query}”</p>
       </header>
+
+      {context?.understood && (
+        <ChangePlan understood={context.understood} answers={context.answers} onSubmit={onReplan} />
+      )}
 
       {plan.summary && (
         <p className="summary">

@@ -82,6 +82,91 @@ export function stages(steps: Step[]): Step[][] {
   return out.filter(Boolean);
 }
 
+// ---------- market chart ----------
+
+/** The partner tag for totals; backend/app/fetchers/comtrade.py ALL. */
+export const ALL_PARTNERS = "all countries";
+
+export interface Bar {
+  fact: Fact;
+  partner: string;
+  focus: boolean;
+}
+
+export interface Market {
+  reporter: string;
+  flow: "export" | "import";
+  product: string;
+  period: string;
+  /** Partner countries for the latest year, biggest first. */
+  bars: Bar[];
+  total?: Fact;
+  previous?: Fact;
+  weight?: Fact;
+  /** (total - previous) / previous, computed from two sourced facts. */
+  change?: number;
+  /** The highlighted partner's value / total, same year. */
+  share?: number;
+}
+
+/** Chart data from the facts' tags, or null when the plan has no trade figures to chart. */
+export function market(plan: Plan): Market | null {
+  const values = Object.values(plan.facts).filter((f) => f.tags?.measure === "trade_value");
+  if (values.length === 0) return null;
+  const period = values.map((f) => f.data_period).sort().at(-1)!;
+  const latest = values.filter((f) => f.data_period === period);
+  const total = latest.find((f) => f.tags.partner === ALL_PARTNERS);
+  const bars = latest
+    .filter((f) => f.tags.partner !== ALL_PARTNERS)
+    .map((f) => ({ fact: f, partner: f.tags.partner ?? f.label, focus: f.tags.focus === "yes" }))
+    .sort((a, b) => b.fact.value - a.fact.value);
+  const previous = values
+    .filter((f) => f.tags.partner === ALL_PARTNERS && f.data_period < period)
+    .sort((a, b) => b.data_period.localeCompare(a.data_period))[0];
+  const weight = Object.values(plan.facts).find(
+    (f) => f.tags?.measure === "net_weight" && f.tags.partner === ALL_PARTNERS && f.data_period === period,
+  );
+  const focus = bars.find((b) => b.focus);
+  const tags = values[0].tags;
+  return {
+    reporter: tags.reporter ?? "",
+    flow: tags.flow === "import" ? "import" : "export",
+    product: tags.product ?? "",
+    period,
+    bars,
+    total,
+    previous,
+    weight,
+    change: total && previous && previous.value !== 0 ? (total.value - previous.value) / previous.value : undefined,
+    share: total && focus && total.value !== 0 ? focus.fact.value / total.value : undefined,
+  };
+}
+
+const PERCENT = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+
+/** 0.033 -> "3.3%". */
+export function percent(fraction: number): string {
+  return PERCENT.format(fraction);
+}
+
+// ---------- checklist ----------
+
+/** Steps not done yet whose prerequisites are all done: what the user can start now. */
+export function readySteps(steps: Step[], done: ReadonlySet<string>): Set<string> {
+  return new Set(
+    steps.filter((s) => !done.has(s.id) && s.depends_on.every((d) => done.has(d))).map((s) => s.id),
+  );
+}
+
+/** A short, stable key for one plan, to remember its ticked steps in the browser. */
+export function planKey(plan: Plan): string {
+  let hash = 0x811c9dc5; // FNV-1a
+  for (const ch of [plan.query, plan.title, ...plan.steps.map((s) => s.id)].join("\u0000")) {
+    hash = Math.imul(hash ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
 /** ISO date only, the same on server and client: "2026-10-20". */
 export function day(iso: string): string {
   const date = new Date(iso);

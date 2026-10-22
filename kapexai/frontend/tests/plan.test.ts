@@ -3,12 +3,25 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { errorMessage } from "../lib/api.ts";
-import { day, displayFact, exactFact, shortNumber, sourceNumbers, splitFacts, stages } from "../lib/plan.ts";
+import {
+  ALL_PARTNERS,
+  day,
+  displayFact,
+  exactFact,
+  market,
+  percent,
+  planKey,
+  readySteps,
+  shortNumber,
+  sourceNumbers,
+  splitFacts,
+  stages,
+} from "../lib/plan.ts";
 import type { Fact, Plan, Step } from "../lib/types.ts";
 
 // NOTE: all values below are made-up test data, not real trade figures.
 
-const fact = (id: string, value: number, unit = "USD", period = "2024"): Fact => ({
+const fact = (id: string, value: number, unit = "USD", period = "2024", tags: Record<string, string> = {}): Fact => ({
   id,
   label: `Test fact ${id}`,
   value,
@@ -18,6 +31,7 @@ const fact = (id: string, value: number, unit = "USD", period = "2024"): Fact =>
   data_period: period,
   retrieved_at: "2026-10-20T10:00:00Z",
   quote: null,
+  tags,
 });
 
 const step = (id: string, depends_on: string[] = []): Step => ({
@@ -26,6 +40,9 @@ const step = (id: string, depends_on: string[] = []): Step => ({
   kind: "research",
   description: "Do it.",
   depends_on,
+  first_action: "",
+  done_when: "",
+  needs: [],
   fact_ids: [],
 });
 
@@ -131,4 +148,67 @@ test("errorMessage", () => {
   assert.equal(errorMessage(503, "The plan generator is unavailable right now."),
                "The plan generator is unavailable right now.");
   assert.match(errorMessage(500, undefined), /error 500/);
+});
+
+// ---------- market chart ----------
+
+const traded = (id: string, value: number, partner: string, period = "2025", extra: Record<string, string> = {}) =>
+  fact(id, value, "USD", period, {
+    measure: "trade_value", partner, reporter: "India", flow: "export", product: "080450", ...extra,
+  });
+
+const planWith = (facts: Fact[]) =>
+  ({ facts: Object.fromEntries(facts.map((f) => [f.id, f])) }) as unknown as Plan;
+
+test("market charts the latest year's partners, biggest first, with the focus marked", () => {
+  const m = market(planWith([
+    traded("f1", 200, ALL_PARTNERS),
+    traded("f2", 160, ALL_PARTNERS, "2024"),
+    fact("f3", 90, "kg", "2025", { measure: "net_weight", partner: ALL_PARTNERS }),
+    traded("f4", 30, "USA"),
+    traded("f5", 50, "United Arab Emirates", "2025", { focus: "yes" }),
+    traded("f6", 99, "Japan", "2024"), // older year: not a bar
+  ]))!;
+  assert.equal(m.period, "2025");
+  assert.deepEqual(m.bars.map((b) => [b.partner, b.focus]), [["United Arab Emirates", true], ["USA", false]]);
+  assert.deepEqual([m.total?.id, m.previous?.id, m.weight?.id], ["f1", "f2", "f3"]);
+  assert.equal(m.change, 0.25);
+  assert.equal(m.share, 0.25);
+  assert.deepEqual([m.reporter, m.flow, m.product], ["India", "export", "080450"]);
+});
+
+test("market is null without trade figures, and skips what it cannot compute", () => {
+  assert.equal(market(planWith([fact("f1", 5)])), null);
+  const m = market(planWith([traded("f1", 30, "USA")]))!;
+  assert.equal(m.total, undefined);
+  assert.equal(m.change, undefined);
+  assert.equal(m.share, undefined);
+});
+
+test("the sample plan has a chart", () => {
+  const plan = JSON.parse(readFileSync(new URL("../mocks/sample-plan.json", import.meta.url), "utf8")) as Plan;
+  const m = market(plan)!;
+  assert.equal(m.bars[0].partner, "United Arab Emirates");
+  assert.ok(m.bars[0].focus && m.change !== undefined && m.share !== undefined);
+});
+
+test("percent", () => {
+  assert.equal(percent(0.0333), "3.3%");
+  assert.equal(percent(-0.25), "-25%");
+});
+
+// ---------- checklist ----------
+
+test("readySteps are the ones whose prerequisites are done", () => {
+  const steps = [step("a"), step("b", ["a"]), step("c", ["a", "b"]), step("d")];
+  assert.deepEqual([...readySteps(steps, new Set())], ["a", "d"]);
+  assert.deepEqual([...readySteps(steps, new Set(["a"]))], ["b", "d"]);
+  assert.deepEqual([...readySteps(steps, new Set(["a", "b", "c", "d"]))], []);
+});
+
+test("planKey is stable and differs between plans", () => {
+  const a = { query: "q", title: "t", steps: [step("s1")] } as unknown as Plan;
+  const b = { query: "q", title: "t", steps: [step("s2")] } as unknown as Plan;
+  assert.equal(planKey(a), planKey({ ...a }));
+  assert.notEqual(planKey(a), planKey(b));
 });

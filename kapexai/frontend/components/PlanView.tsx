@@ -1,11 +1,49 @@
-import { day, exactFact, sourceNumbers } from "@/lib/plan";
+"use client";
+
+import { useState } from "react";
+
+import { day, exactFact, planKey, sourceNumbers } from "@/lib/plan";
 import type { Plan } from "@/lib/types";
 import { FactText } from "./FactText";
+import { MarketChart } from "./MarketChart";
 import { StepPath } from "./StepPath";
 
+/** Ticked steps live in this browser only; if storage is blocked, ticks last until the page closes. */
+function loadDone(key: string): Set<string> {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDone(key: string, done: Set<string>): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify([...done]));
+  } catch {
+    // Private mode or storage blocked: keep the ticks in memory only.
+  }
+}
+
+/** Render with key={planKey(plan)} so a new plan starts from its own saved ticks. */
 export function PlanView({ plan, sample }: { plan: Plan; sample: boolean }) {
   const numbers = sourceNumbers(plan);
   const facts = Object.values(plan.facts);
+  const storageKey = `kapexai:done:${planKey(plan)}`;
+  const [done, setDone] = useState<Set<string>>(() => loadDone(storageKey));
+
+  function update(next: Set<string>) {
+    setDone(next);
+    saveDone(storageKey, next);
+  }
+
+  function toggle(id: string) {
+    const next = new Set(done);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    update(next);
+  }
 
   return (
     <article className="plan">
@@ -20,7 +58,15 @@ export function PlanView({ plan, sample }: { plan: Plan; sample: boolean }) {
         <p className="muted">You asked: “{plan.query}”</p>
       </header>
 
-      <StepPath plan={plan} numbers={numbers} />
+      {plan.summary && (
+        <p className="summary">
+          <FactText text={plan.summary} facts={plan.facts} numbers={numbers} />
+        </p>
+      )}
+
+      <MarketChart plan={plan} numbers={numbers} />
+
+      <StepPath plan={plan} numbers={numbers} done={done} onToggle={toggle} onReset={() => update(new Set())} />
 
       {plan.frameworks.map((fw) => (
         <section key={fw.framework} className="section">

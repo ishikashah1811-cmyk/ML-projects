@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { PlanError, requestIntake, requestPlan } from "@/lib/api";
 import { type Values, mergeAnswers } from "@/lib/intake";
+import { planKey } from "@/lib/plan";
 import type { Answers, Intake, Plan } from "@/lib/types";
 import sample from "@/mocks/sample-plan.json";
 import { PlanView } from "./PlanView";
@@ -159,7 +160,7 @@ export function Planner() {
         />
       )}
 
-      {state.status === "done" && <PlanView plan={state.plan} sample={state.sample} />}
+      {state.status === "done" && <PlanView key={planKey(state.plan)} plan={state.plan} sample={state.sample} />}
     </main>
   );
 }

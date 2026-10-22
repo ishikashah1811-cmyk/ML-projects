@@ -14,6 +14,8 @@ export interface Fact {
   data_period: string;
   retrieved_at: string;
   quote: string | null;
+  /** Set by the fetcher, for charts: measure, partner, focus ("yes"), reporter, flow, product. */
+  tags: Record<string, string>;
 }
 
 export interface Step {
@@ -22,6 +24,9 @@ export interface Step {
   kind: StepKind;
   description: string;
   depends_on: string[];
+  first_action: string;
+  done_when: string;
+  needs: string[];
   fact_ids: string[];
 }
 
@@ -44,6 +49,7 @@ export interface FrameworkSection {
 export interface Plan {
   query: string;
   title: string;
+  summary: string;
   steps: Step[];
   frameworks: FrameworkSection[];
   facts: Record<string, Fact>;

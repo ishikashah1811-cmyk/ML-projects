@@ -20,7 +20,7 @@ from app.verifier import VerificationError, VerificationReport, verify
 
 log = logging.getLogger(__name__)
 
-FETCH_FAILED_GAP = "Live trade figures from UN Comtrade (the source could not be reached, try again later)"
+FETCH_FAILED_GAP = "Live trade figures from UN Comtrade (the request failed; try again later)"
 
 
 class PlanningFailed(RuntimeError):

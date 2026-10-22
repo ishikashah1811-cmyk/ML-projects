@@ -189,3 +189,20 @@ def test_data_url_can_be_overridden(monkeypatch):
     seen = []
     run(serve(FIXTURE, seen=seen))
     assert str(seen[0].url).startswith("https://mirror.example/C/A/HS?")
+
+
+def test_rejected_request_explains_why():
+    body = {"statusCode": 400, "message": "Invalid value for period"}
+    with pytest.raises(FetchError) as exc:
+        run(serve(body, status=400))
+    message = str(exc.value)
+    assert "rejected the request (400)" in message
+    assert "Invalid value for period" in message
+    assert "reporterCode=699" in message  # the URL, to reproduce it
+
+
+def test_rejected_request_never_shows_the_key(monkeypatch):
+    monkeypatch.setenv("COMTRADE_API_KEY", "secret-123")
+    with pytest.raises(FetchError) as exc:
+        run(serve({"message": "nope"}, status=400))
+    assert "secret-123" not in str(exc.value)

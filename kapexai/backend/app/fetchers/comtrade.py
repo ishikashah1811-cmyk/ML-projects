@@ -154,6 +154,12 @@ class ComtradeFetcher:
             response = self.client.get(url, headers=headers)
             response.raise_for_status()
             payload = response.json()
+        except httpx.HTTPStatusError as e:
+            # Comtrade explains a rejected request in the body; without it a 400 is undiagnosable.
+            reason = " ".join(e.response.text.split())[:300] or "no details given"
+            raise FetchError(
+                f"UN Comtrade rejected the request ({e.response.status_code}): {reason}. URL: {e.request.url}"
+            ) from e
         except httpx.HTTPError as e:
             raise FetchError(f"UN Comtrade request failed: {e}") from e
         except ValueError as e:

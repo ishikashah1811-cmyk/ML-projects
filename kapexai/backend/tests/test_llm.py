@@ -44,6 +44,22 @@ def llm(body, status=200, seen=None, api_key="test-key", base_url=BASE) -> OpenA
     return OpenAICompatibleLLM(base_url, api_key, client=httpx.Client(transport=httpx.MockTransport(handler)))
 
 
+def replies(*responses: httpx.Response, waits: list, **kwargs) -> OpenAICompatibleLLM:
+    """Answers with `responses` in order; records waits instead of sleeping."""
+    queue = list(responses)
+    return OpenAICompatibleLLM(BASE, "k", sleep=waits.append, **kwargs,
+                               client=httpx.Client(transport=httpx.MockTransport(lambda r: queue.pop(0))))
+
+
+def groq_limit(message: str, **headers) -> httpx.Response:
+    body = {"error": {"message": f"Rate limit reached on tokens per minute (TPM). {message}",
+                      "type": "tokens", "code": "rate_limit_exceeded"}}
+    return httpx.Response(429, json=body, headers=headers)
+
+
+OK = httpx.Response(200, json=completion(json.dumps(READING)))
+
+
 def ask(model: OpenAICompatibleLLM, output_format=Reading, name="free-model"):
     return model.parse(model=name, effort="low", max_tokens=1024, system="You read requests.",
                        prompt="<request>export mangoes</request>", output_format=output_format)
@@ -112,6 +128,39 @@ def test_api_errors_are_not_retryable_and_say_why(status, words):
         ask(llm({"error": {"message": "server says why"}}, status=status))
     assert not isinstance(exc.value, BadOutputError)
     assert "server says why" in str(exc.value)
+
+
+def test_rate_limit_waits_as_asked_and_sends_again():
+    waits = []
+    reading = ask(replies(groq_limit("Please try again in 7.5s."), OK, waits=waits))
+    assert reading.in_scope and waits == [7.5]
+
+
+def test_rate_limit_prefers_the_retry_after_header():
+    waits = []
+    ask(replies(groq_limit("Please try again in 7.5s.", **{"retry-after": "8"}), OK, waits=waits))
+    assert waits == [8.0]
+
+
+def test_rate_limit_in_minutes_and_seconds():
+    waits = []
+    ask(replies(groq_limit("Please try again in 1m2.5s."), OK, waits=waits, max_wait=100))
+    assert waits == [62.5]
+
+
+def test_long_rate_limit_is_reported_not_waited_for():
+    waits = []
+    with pytest.raises(LLMError, match="7m32.4s"):
+        ask(replies(groq_limit("Please try again in 7m32.4s."), OK, waits=waits))
+    assert waits == []
+
+
+def test_rate_limit_gives_up_after_the_retries():
+    waits = []
+    limit = groq_limit("Please try again in 2s.")
+    with pytest.raises(LLMError, match="rate limit"):
+        ask(replies(limit, limit, limit, OK, waits=waits, retries=2))
+    assert waits == [2.0, 2.0]
 
 
 def test_unreachable_server():

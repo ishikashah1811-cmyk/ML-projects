@@ -238,3 +238,13 @@ def test_bad_heading_drops_group_and_bad_title_falls_back():
     plan, _ = run(d)
     assert plan.frameworks[0].title == "Porter's Five Forces"
     assert [g.heading for g in plan.frameworks[0].groups] == ["Threats"]
+
+
+def test_lost_lists_what_the_user_will_not_see_but_not_repairs():
+    steps = [step("s1", "Exports were {f1}. Expect 3 weeks of paperwork.", title="Step 1 of 5"),
+             step("s2", "Apply under ISO 22000.", ["s1"])]
+    plan, report = run(draft(steps))
+    assert [i.text for i in report.lost] == ["Expect 3 weeks of paperwork.", "Apply under ISO 22000.",
+                                             "Do it"]  # two sentences, then the step they emptied
+    assert len(report.issues) > len(report.lost)  # the title fallback is a repair, not a loss
+    assert [s.id for s in plan.steps] == ["s1"]

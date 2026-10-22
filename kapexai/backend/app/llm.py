@@ -5,8 +5,11 @@ into one of the errors below. Which one is used, and its model, comes from backe
 """
 
 import json
+import logging
 import os
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol, TypeVar
 
@@ -115,6 +118,21 @@ def _reason(response: httpx.Response) -> str:
     return " ".join(response.text.split())[:300] or "no details given"
 
 
+log = logging.getLogger(__name__)
+_RETRY_IN = re.compile(r"try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s\b", re.IGNORECASE)
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    """Seconds a 429 asks us to wait: the Retry-After header, or "Please try again in 7.5s"."""
+    try:
+        return float(response.headers.get("Retry-After", ""))
+    except ValueError:
+        pass
+    if m := _RETRY_IN.search(response.text):
+        return int(m.group(1) or 0) * 60 + float(m.group(2))
+    return None
+
+
 class OpenAICompatibleLLM:
     """Any OpenAI-compatible chat API, such as Groq's free tier or Ollama on your own computer.
 
@@ -123,11 +141,18 @@ class OpenAICompatibleLLM:
     """
 
     def __init__(self, base_url: str | None, api_key: str | None = None, *,
-                 client: httpx.Client | None = None, temperature: float = 0.2) -> None:
+                 client: httpx.Client | None = None, temperature: float = 0.2,
+                 retries: int = 2, max_wait: float = 60,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        """`retries` and `max_wait` (seconds) cover free tiers' per-minute limits; a longer
+        wait, such as a daily limit, is reported instead."""
         self.base_url = (base_url or "").strip().rstrip("/")
         self.api_key = (api_key or "").strip() or None
         self.client = client or httpx.Client(timeout=180)
         self.temperature = temperature
+        self.retries = retries
+        self.max_wait = max_wait
+        self.sleep = sleep
 
     def parse(self, *, model: str, effort: str, max_tokens: int, system: str, prompt: str,
               output_format: type[T]) -> T:
@@ -146,11 +171,14 @@ class OpenAICompatibleLLM:
             "max_tokens": max_tokens,
             "temperature": self.temperature,
         }
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        try:
-            response = self.client.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
-        except httpx.HTTPError as e:
-            raise LLMError(f"could not reach the LLM API at {self.base_url}: {e}") from e
+        response = self._post(body)
+        for _ in range(self.retries):
+            wait = _retry_after(response) if response.status_code == 429 else None
+            if wait is None or wait > self.max_wait:
+                break
+            log.warning("the LLM API's per-minute limit was reached; waiting %g seconds", wait)
+            self.sleep(wait)
+            response = self._post(body)
 
         status = response.status_code
         if status in (401, 403):
@@ -178,6 +206,13 @@ class OpenAICompatibleLLM:
             return output_format.model_validate_json(text)
         except pydantic.ValidationError as e:
             raise BadOutputError(f"model output did not match the expected schema: {e}") from e
+
+    def _post(self, body: dict) -> httpx.Response:
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        try:
+            return self.client.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
+        except httpx.HTTPError as e:
+            raise LLMError(f"could not reach the LLM API at {self.base_url}: {e}") from e
 
 
 class UnconfiguredLLM:

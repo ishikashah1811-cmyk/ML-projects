@@ -60,21 +60,29 @@ class Issue:
     reason: str
     text: str
     """What was dropped or changed."""
+    lost: bool = False
+    """True when the user will not see this text at all (not a repair such as a new title)."""
 
 
 @dataclass
 class VerificationReport:
     issues: list[Issue] = field(default_factory=list)
 
-    def add(self, where: str, reason: str, text: str) -> None:
-        self.issues.append(Issue(where, reason, text))
+    def add(self, where: str, reason: str, text: str, *, lost: bool = False) -> None:
+        self.issues.append(Issue(where, reason, text, lost))
 
     @property
     def clean(self) -> bool:
         return not self.issues
 
-    def summary(self) -> str:
-        return "\n".join(f"- {i.where}: {i.reason}: {i.text!r}" for i in self.issues)
+    @property
+    def lost(self) -> list[Issue]:
+        """Sentences, claims, steps and notes that were dropped."""
+        return [i for i in self.issues if i.lost]
+
+    def summary(self, issues: Iterable[Issue] | None = None) -> str:
+        return "\n".join(f"- {i.where}: {i.reason}: {i.text!r}"
+                         for i in (self.issues if issues is None else issues))
 
 
 class VerificationError(ValueError):
@@ -145,7 +153,7 @@ def _keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
         if not sentence:
             continue
         if reasons := problems(sentence, facts):
-            report.add(where, "; ".join(reasons), sentence)
+            report.add(where, "; ".join(reasons), sentence, lost=True)
         else:
             kept.append(sentence)
     return " ".join(kept)
@@ -172,7 +180,7 @@ def _verify_steps(draft_steps: list[DraftStep], facts: Mapping[str, Fact],
         where = f"step '{cid}'"
         description = _keep_sentences(step.description, facts, where, report)
         if not description:
-            report.add(where, "step dropped: no sentence survived", step.title)
+            report.add(where, "step dropped: no sentence survived", step.title, lost=True)
             continue
         title = _clean_title(step.title, STEP_TITLES[step.kind], f"{where} title", facts, report)
         survivors[cid] = {"title": title, "kind": step.kind, "description": description}
@@ -251,22 +259,22 @@ def _verify_frameworks(draft_frameworks: list[DraftFramework], facts: Mapping[st
             where = f"{fw.framework} / {heading or '(no heading)'}"
             reasons = problems(heading, facts, placeholders_allowed=False) if heading else ["empty"]
             if reasons:
-                report.add(where, f"group dropped: bad heading: {'; '.join(reasons)}", heading)
+                report.add(where, f"group dropped: bad heading: {'; '.join(reasons)}", heading, lost=True)
                 continue
             claims = []
             for text in (t.strip() for t in group.claims):
                 if not text:
                     continue
                 if reasons := problems(text, facts):
-                    report.add(where, "; ".join(reasons), text)
+                    report.add(where, "; ".join(reasons), text, lost=True)
                 else:
                     claims.append(Claim(text=text))
             if claims:
                 groups.append(ClaimGroup(heading=heading, claims=claims))
             else:
-                report.add(where, "group dropped: no claim survived", heading)
+                report.add(where, "group dropped: no claim survived", heading, lost=True)
         if not groups:
-            report.add(fw.framework, "framework dropped: no group survived", fw.title)
+            report.add(fw.framework, "framework dropped: no group survived", fw.title, lost=True)
             continue
         title = _clean_title(fw.title, FRAMEWORK_TITLES[fw.framework], f"{fw.framework} title",
                              facts, report)
@@ -290,7 +298,7 @@ def _verify_gaps(gaps: Iterable[str], llm_items: list[str], facts: Mapping[str, 
         if not item:
             continue
         if reasons := problems(item, facts, placeholders_allowed=False):
-            report.add("insufficient data", "; ".join(reasons), item)
+            report.add("insufficient data", "; ".join(reasons), item, lost=True)
         else:
             keep(item)
     return out

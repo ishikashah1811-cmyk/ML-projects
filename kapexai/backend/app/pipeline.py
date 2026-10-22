@@ -2,6 +2,7 @@
 
 import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -9,7 +10,7 @@ from app.fetchers import ComtradeFetcher
 from app.fetchers.base import FactBook, FetchError, TradeFetcher
 from app.generator import ActionPathGenerator, DraftGenerator
 from app.intake import Intake, questions_for, understood
-from app.llm import BadOutputError, RefusalError, settings_from_env
+from app.llm import BadOutputError, LLMError, RefusalError, settings_from_env
 from app.planner import Answers, Intent, build_intent, intent_gaps, trade_queries
 from app.reader import DECLINED_REASON, LLMReader, Reader, Reading, RuleReader
 from app.reference import ReferenceData, ReferenceStore
@@ -19,6 +20,22 @@ from app.verifier import VerificationError, VerificationReport, verify
 log = logging.getLogger(__name__)
 
 FETCH_FAILED_GAP = "Live trade figures from UN Comtrade (the request failed; try again later)"
+LOST_FEEDBACK = (
+    "The number check deleted these parts of your draft, so the user would not see them:\n"
+    "{lost}\n"
+    "Write the whole plan again and keep that content. Refer to data only with a {{fact_id}} "
+    "placeholder, and write names, standards and codes without digits (\"the ISO food safety "
+    "standard\", not its number)."
+)
+
+
+def scope_note(intent: Intent, facts: Mapping[str, Fact]) -> str | None:
+    """Trade figures are for a whole HS code, which can be broader than what the user sells."""
+    if intent.product is None or not facts:
+        return None
+    p = intent.product
+    return (f"The trade figures are for HS code {p.code}, \"{p.description}\". "
+            "That can be broader than your product.")
 
 
 class PlanningFailed(RuntimeError):
@@ -103,26 +120,47 @@ class PlanPipeline:
         return gather_facts(self.understand(query, answers), self.fetcher)
 
     def run(self, query: str, answers: Answers | None = None) -> PlanResult:
+        """Asks again, with the reasons, when a draft is unusable or the verifier had to drop
+        content; keeps the plan that lost the least."""
         evidence = self.facts(query, answers)
         intent, facts, gaps = evidence.intent, evidence.facts, evidence.gaps
 
+        best: PlanResult | None = None
         feedback = None
         for attempt in range(1, self.max_attempts + 1):
             try:
                 draft = self.generator.generate(intent, facts, gaps, feedback)
                 plan, report = verify(draft, facts, query=query, gaps=gaps)
             except RefusalError as e:
+                if best is not None:
+                    break
                 raise OutOfScope(DECLINED_REASON) from e
             except BadOutputError as e:
                 feedback = str(e)
             except VerificationError as e:
                 feedback = f"{e}. Problems found:\n{e.report.summary()}"
+            except LLMError as e:
+                if best is None:
+                    raise
+                log.warning("asking again failed, so the first plan is kept: %s", e)
+                break
             else:
                 if not report.clean:
                     log.info("verifier changed the draft:\n%s", report.summary())
-                return PlanResult(plan, report, intent)
+                if best is None or len(report.lost) <= len(best.report.lost):
+                    best = PlanResult(plan, report, intent)
+                if not report.lost:
+                    break
+                feedback = LOST_FEEDBACK.format(lost=report.summary(report.lost))
+                if attempt < self.max_attempts:
+                    log.info("the verifier dropped %d parts; asking the model again", len(report.lost))
+                continue
             log.warning("attempt %d/%d failed: %s", attempt, self.max_attempts, feedback)
-        raise PlanningFailed(f"could not produce a verified plan: {feedback}")
+        if best is None:
+            raise PlanningFailed(f"could not produce a verified plan: {feedback}")
+        if note := scope_note(intent, facts):
+            best.plan.disclaimers.insert(0, note)
+        return best
 
 
 def default_pipeline(*, use_llm: bool = True) -> PlanPipeline:

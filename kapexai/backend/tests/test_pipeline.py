@@ -1,5 +1,6 @@
 import pytest
 
+from app.draft import DraftStep, PlanDraft
 from app.fetchers import FetchError
 from app.llm import BadOutputError, LLMError, RefusalError
 from app.pipeline import FETCH_FAILED_GAP, OutOfScope, PlanningFailed
@@ -157,3 +158,53 @@ def test_intake_fetches_and_generates_nothing():
     p, fetcher, gen, _ = pipeline()
     p.intake(MANGOES_TO_UAE)
     assert fetcher.calls == [] and gen.calls == []
+
+
+# ---------- drafts that lose content ----------
+
+def two_steps(second="Get a phytosanitary certificate."):
+    return PlanDraft(title="Plan", insufficient_data=[], steps=[
+        DraftStep(id="s1", title="Research", kind="research", description="Exports were {f1}."),
+        DraftStep(id="s2", title="Certify", kind="legal", description=second, depends_on=["s1"])])
+
+
+def test_lost_content_is_asked_for_again_with_the_reasons():
+    p, _, gen, _ = pipeline(two_steps("Follow ISO 22000."), two_steps())
+    result = p.run(MANGOES_TO_UAE)
+    feedback = gen.calls[1]["feedback"]
+    assert "number check deleted" in feedback and "Follow ISO 22000." in feedback
+    assert [s.id for s in result.plan.steps] == ["s1", "s2"] and not result.report.lost
+
+
+def test_nothing_lost_means_no_second_call():
+    p, _, gen, _ = pipeline(two_steps(), two_steps())
+    p.run(MANGOES_TO_UAE)
+    assert len(gen.calls) == 1
+
+
+def test_the_plan_that_lost_less_is_kept():
+    worse = PlanDraft(title="Plan", insufficient_data=[], steps=[
+        DraftStep(id="s1", title="Research", kind="research", description="Exports were {f1}. Up 5%."),
+        DraftStep(id="s2", title="Certify", kind="legal", description="Follow ISO 22000.")])
+    p, _, gen, _ = pipeline(two_steps("Follow ISO 22000."), worse)
+    result = p.run(MANGOES_TO_UAE)
+    assert len(gen.calls) == 2
+    assert len(result.report.lost) == 2  # the first draft's sentence and step, not the second's three
+
+
+def test_first_plan_is_kept_when_asking_again_fails():
+    p, _, gen, _ = pipeline(two_steps("Follow ISO 22000."), LLMError("rate limit"))
+    result = p.run(MANGOES_TO_UAE)
+    assert len(gen.calls) == 2 and [s.id for s in result.plan.steps] == ["s1"]
+
+
+def test_plan_says_the_product_code_can_be_broader():
+    plan = pipeline(good_draft())[0].run(MANGOES_TO_UAE).plan
+    assert plan.disclaimers[0].startswith("The trade figures are for HS code 080450, \"Fruit, edible;")
+    assert "broader than your product" in plan.disclaimers[0]
+    assert len(plan.disclaimers) == 2  # and the usual one
+
+
+def test_no_product_note_without_trade_figures():
+    plan = pipeline(good_draft("Talk to buyers."))[0].run("export handmade widgets").plan
+    assert not any("HS code" in d for d in plan.disclaimers)

@@ -23,6 +23,8 @@ The LLM is chosen in `backend/.env` with `KAPEXAI_LLM_PROVIDER`:
 - **`openai_compatible`**: any OpenAI-compatible chat API, set with `KAPEXAI_LLM_BASE_URL`, `KAPEXAI_LLM_API_KEY` and `KAPEXAI_MODEL`. That covers Groq's free tier, or Ollama running a model on your own computer. It uses JSON mode with the schema in the prompt, and checks the answer against the schema.
 - **`anthropic`**: Claude through the official SDK, with structured outputs. This is the default if nothing is set.
 
+Free tiers limit requests per minute. When the API asks for a short pause (up to a minute), KapexAI waits and sends again; a longer one, such as a daily limit, is reported. Comtrade's free preview is handled the same way.
+
 Either way, the verifier applies the same rule: no number reaches the user unless it comes from a fetched fact.
 
 ## How a request flows
@@ -67,7 +69,11 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - A title that carries data falls back to a neutral title.
    - It cleans step ids, removes unknown and self dependencies, and breaks any cycle.
    - Everything it changes is recorded in a `VerificationReport`.
-6. **Pipeline** (`app/pipeline.py`) runs these steps. If a draft is unusable, it retries once and tells the LLM what went wrong. If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
+6. **Pipeline** (`app/pipeline.py`) runs these steps.
+   - If a draft is unusable, it asks once more and tells the LLM what went wrong.
+   - It also asks once more when the verifier had to drop sentences or steps, quoting them, and keeps the plan that lost less. If that second call fails, the first plan is kept.
+   - Plans with trade figures say which HS code the figures cover, since it can be broader than the user's product.
+   - If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
 
 ## Layout
 

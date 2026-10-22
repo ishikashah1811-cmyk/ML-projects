@@ -16,6 +16,7 @@ import {
   sourceNumbers,
   splitFacts,
   stages,
+  suggestedQuestions,
 } from "../lib/plan.ts";
 import type { Fact, Plan, Step } from "../lib/types.ts";
 
@@ -211,4 +212,10 @@ test("planKey is stable and differs between plans", () => {
   const b = { query: "q", title: "t", steps: [step("s2")] } as unknown as Plan;
   assert.equal(planKey(a), planKey({ ...a }));
   assert.notEqual(planKey(a), planKey(b));
+});
+
+test("suggested questions name the target market when there is one", () => {
+  const plan = JSON.parse(readFileSync(new URL("../mocks/sample-plan.json", import.meta.url), "utf8")) as Plan;
+  assert.ok(suggestedQuestions(plan).includes("How does United Arab Emirates compare with the other markets?"));
+  assert.equal(suggestedQuestions(planWith([fact("f1", 5)])).length, 3);
 });

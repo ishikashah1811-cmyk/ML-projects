@@ -1,4 +1,4 @@
-import type { Answers, Countries, Intake, Plan } from "./types";
+import type { Answers, Countries, Intake, Plan, Reply, Turn } from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -47,4 +47,9 @@ export function requestPlan(query: string, answers: Answers, signal?: AbortSigna
 /** Comtrade's country lists, for changing the home country or market. */
 export function requestCountries(signal?: AbortSignal): Promise<Countries> {
   return call<Countries>("/countries", undefined, signal);
+}
+
+/** A follow-up question about `plan`. `history` is the earlier questions and answers, oldest first. */
+export function requestAnswer(plan: Plan, question: string, history: Turn[], signal?: AbortSignal): Promise<Reply> {
+  return call<Reply>("/ask", { plan, question, history }, signal);
 }

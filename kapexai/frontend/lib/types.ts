@@ -97,6 +97,19 @@ export interface Understood {
   counterpart: Choice | null;
 }
 
+// Mirrors backend/app/ask.py: POST /ask, a follow-up question about a plan.
+
+export interface Turn {
+  question: string;
+  answer: string;
+}
+
+export interface Reply {
+  status: "answered" | "out_of_scope" | "no_answer";
+  /** May hold {fact_id} placeholders for facts in the plan. */
+  answer: string;
+}
+
 /** GET /countries: Comtrade's official lists. */
 export interface Countries {
   reporters: Option[];

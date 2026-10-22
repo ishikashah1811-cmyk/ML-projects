@@ -149,6 +149,19 @@ export function percent(fraction: number): string {
   return PERCENT.format(fraction);
 }
 
+// ---------- follow-up questions ----------
+
+/** Questions to offer before the user has typed one. */
+export function suggestedQuestions(plan: Plan): string[] {
+  const focus = market(plan)?.bars.find((b) => b.focus);
+  return [
+    "What should I do this week?",
+    "Which documents do I need, and in what order?",
+    ...(focus ? [`How does ${focus.partner} compare with the other markets?`] : []),
+    "What could go wrong, and how do I avoid it?",
+  ];
+}
+
 // ---------- checklist ----------
 
 /** Steps not done yet whose prerequisites are all done: what the user can start now. */

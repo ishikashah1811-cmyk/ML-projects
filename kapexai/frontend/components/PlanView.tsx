@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { day, exactFact, planKey, sourceNumbers } from "@/lib/plan";
 import type { Answers, Plan, Understood } from "@/lib/types";
+import { AskBox } from "./AskBox";
 import { ChangePlan } from "./ChangePlan";
 import { FactText } from "./FactText";
 import { MarketChart } from "./MarketChart";
@@ -86,6 +87,8 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
       <MarketChart plan={plan} numbers={numbers} />
 
       <StepPath plan={plan} numbers={numbers} done={done} onToggle={toggle} onReset={() => update(new Set())} />
+
+      {context && <AskBox plan={plan} numbers={numbers} />}
 
       {plan.frameworks.map((fw) => (
         <section key={fw.framework} className="section">

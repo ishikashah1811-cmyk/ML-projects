@@ -127,7 +127,7 @@ def verify(
     plan = Plan(
         query=query,
         title=_clean_title(draft.title, DEFAULT_TITLE, "plan title", facts, report),
-        summary=_keep_sentences(draft.summary, facts, "summary", report),
+        summary=keep_sentences(draft.summary, facts, "summary", report),
         steps=steps,
         frameworks=_verify_frameworks(draft.frameworks, facts, report),
         facts=dict(facts),
@@ -150,7 +150,7 @@ def _clean_title(text: str, fallback: str, where: str, facts: Mapping[str, Fact]
     return text
 
 
-def _keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
+def keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
                     report: VerificationReport) -> str:
     kept = []
     for sentence in SENTENCE_END_RE.split(text.strip()):
@@ -196,7 +196,7 @@ def _verify_steps(draft_steps: list[DraftStep], facts: Mapping[str, Fact],
     survivors: dict[str, dict] = {}
     for step, cid in zip(draft_steps, ids, strict=True):
         where = f"step '{cid}'"
-        description = _keep_sentences(step.description, facts, where, report)
+        description = keep_sentences(step.description, facts, where, report)
         if not description:
             report.add(where, "step dropped: no sentence survived", step.title, lost=True)
             continue
@@ -205,8 +205,8 @@ def _verify_steps(draft_steps: list[DraftStep], facts: Mapping[str, Fact],
             "title": title,
             "kind": step.kind,
             "description": description,
-            "first_action": _keep_sentences(step.first_action, facts, f"{where} first action", report),
-            "done_when": _keep_sentences(step.done_when, facts, f"{where} done when", report),
+            "first_action": keep_sentences(step.first_action, facts, f"{where} first action", report),
+            "done_when": keep_sentences(step.done_when, facts, f"{where} done when", report),
             "needs": _keep_labels(step.needs, facts, f"{where} needs", report),
         }
 

@@ -1,0 +1,128 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.ask import NO_ANSWER, OFF_TOPIC, AnswerDraft, FollowUp, Turn, build_prompt
+from app.llm import BadOutputError, LLMError, RefusalError
+from app.main import app, get_follow_up
+from app.reader import DECLINED_REASON
+from scripts.make_sample_plan import build
+
+# NOTE: the sample plan holds made-up numbers.
+PLAN = build()
+
+
+class ScriptedLLM:
+    """Returns (or raises) the given outcomes in order and records the prompts."""
+
+    def __init__(self, *outcomes):
+        self.outcomes, self.prompts = list(outcomes), []
+
+    def parse(self, *, prompt, output_format, **kwargs):
+        assert output_format is AnswerDraft
+        self.prompts.append(prompt)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def answer(text, in_scope=True):
+    return AnswerDraft(in_scope=in_scope, answer=text)
+
+
+def ask(*outcomes, question="Which market is biggest?", history=None):
+    llm = ScriptedLLM(*outcomes)
+    return FollowUp(llm, model="m").ask(PLAN, question, history), llm
+
+
+def test_answer_with_placeholders_is_kept():
+    text = "The United Arab Emirates bought {f4}, the most of any country."
+    reply, llm = ask(answer(text))
+    assert (reply.status, reply.answer) == ("answered", text)
+    assert len(llm.prompts) == 1
+
+
+def test_typed_numbers_are_dropped_and_asked_for_again():
+    reply, llm = ask(answer("The UAE bought {f4}. That is 35% of the total."),
+                     answer("The UAE bought {f4}, about a third of the total {f1}."))
+    assert reply.answer == "The UAE bought {f4}, about a third of the total {f1}."
+    assert "That is 35% of the total." in llm.prompts[1]
+
+
+def test_unknown_facts_are_dropped():
+    reply, _ = ask(answer("Duty is {f99}. Check with your clearing agent."),
+                   answer("Check with your clearing agent. Duty is {f77}."))
+    assert (reply.status, reply.answer) == ("answered", "Check with your clearing agent.")
+
+
+def test_nothing_left_is_no_answer():
+    reply, _ = ask(answer("Freight costs 2 dollars a kilo."), answer("About 3 dollars."))
+    assert (reply.status, reply.answer) == ("no_answer", NO_ANSWER)
+
+
+def test_off_topic_is_declined_politely():
+    text = "I can help with your mango export plan, not with poems."
+    reply, _ = ask(answer(text, in_scope=False), question="Write me a poem")
+    assert (reply.status, reply.answer) == ("out_of_scope", text)
+    reply, _ = ask(answer("I won't do 2 things.", in_scope=False))
+    assert (reply.status, reply.answer) == ("out_of_scope", OFF_TOPIC)
+
+
+def test_refusal_is_out_of_scope():
+    reply, _ = ask(RefusalError("no"))
+    assert (reply.status, reply.answer) == ("out_of_scope", DECLINED_REASON)
+
+
+def test_bad_output_is_retried():
+    reply, llm = ask(BadOutputError("cut off"), answer("Start with step two."))
+    assert reply.status == "answered" and "cut off" in llm.prompts[1]
+
+
+def test_api_failure_is_raised():
+    with pytest.raises(LLMError):
+        ask(LLMError("no key"))
+
+
+def test_prompt_carries_the_plan_facts_history_and_question():
+    history = [Turn(question="What first?", answer="Get your exporter code.")]
+    prompt = build_prompt(PLAN, "Which documents?", history)
+    assert "Get your exporter code" in prompt and "First: Apply for an Importer-Exporter Code" in prompt
+    assert "{f4}: Value of India's exports" in prompt and "21 million USD (2024)" in prompt
+    assert "Q: What first?\nA: Get your exporter code." in prompt
+    assert prompt.rstrip().endswith("<question>\nWhich documents?\n</question>")
+
+
+# ---------- POST /ask ----------
+
+@pytest.fixture
+def client():
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def use(*outcomes):
+    llm = ScriptedLLM(*outcomes)
+    app.dependency_overrides[get_follow_up] = lambda: FollowUp(llm, model="m")
+    return llm
+
+
+def test_ask_endpoint(client):
+    use(answer("The UAE bought {f4}."))
+    body = {"plan": PLAN.model_dump(mode="json"), "question": "  Which market is biggest?  ",
+            "history": [{"question": "What first?", "answer": "Get your exporter code."}]}
+    response = client.post("/ask", json=body)
+    assert response.status_code == 200
+    assert response.json() == {"status": "answered", "answer": "The UAE bought {f4}."}
+
+
+@pytest.mark.parametrize("question", ["", "hi", "x" * 501])
+def test_ask_rejects_bad_questions(client, question):
+    use(answer("ok"))
+    body = {"plan": PLAN.model_dump(mode="json"), "question": question}
+    assert client.post("/ask", json=body).status_code == 422
+
+
+def test_ask_unavailable_is_503(client):
+    use(LLMError("down"))
+    response = client.post("/ask", json={"plan": PLAN.model_dump(mode="json"), "question": "What first?"})
+    assert response.status_code == 503

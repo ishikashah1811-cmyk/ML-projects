@@ -3,6 +3,7 @@
 POST /intake    what we understood from the query, and any questions to ask first
 POST /plan      the verified Plan; send the answers to those questions with it
 GET /countries  Comtrade's country lists, for changing the home country or market
+POST /ask       a follow-up question about a plan, answered with the same sourced-numbers rule
 """
 
 import logging
@@ -13,6 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.ask import AskRequest, FollowUp, Reply, default_follow_up
 from app.intake import Countries, Intake
 from app.llm import LLMError
 from app.pipeline import OutOfScope, PlanningFailed, PlanPipeline, default_pipeline
@@ -46,6 +48,12 @@ class PlanRequest(BaseModel):
 def get_pipeline() -> PlanPipeline:
     load_env()
     return default_pipeline()
+
+
+@lru_cache
+def get_follow_up() -> FollowUp:
+    load_env()
+    return default_follow_up()
 
 
 @app.get("/health")
@@ -95,3 +103,12 @@ def create_plan(request: PlanRequest, pipeline: PlanPipeline = Depends(get_pipel
         raise HTTPException(
             status_code=502, detail="We could not produce a verified plan. Please try again."
         ) from e
+
+
+@app.post("/ask", response_model=Reply)
+def ask(request: AskRequest, follow_up: FollowUp = Depends(get_follow_up)) -> Reply:
+    try:
+        return follow_up.ask(request.plan, request.question, request.history)
+    except LLMError as e:
+        log.error("follow-up answers unavailable: %s", e)
+        raise HTTPException(status_code=503, detail=UNAVAILABLE) from e

@@ -6,12 +6,14 @@
     python -m app.cli --product 100630 --market GBR "..."   # answer those questions
     python -m app.cli "I want to export mangoes from India to Dubai"
     python -m app.cli --json "..."
+    python -m app.cli -o plan.txt "..."                # save to a UTF-8 file instead of printing
 """
 
 import argparse
 import logging
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 
 from app.generator import describe_intent
 from app.intake import Intake
@@ -105,7 +107,21 @@ def format_plan(plan: Plan) -> str:
     return "\n".join(lines)
 
 
+def emit(text: str, output: str | None) -> None:
+    if output:
+        path = Path(output)
+        path.write_text(text + "\n", encoding="utf-8")
+        print(f"Saved to {path.resolve()}")
+    else:
+        print(text)
+
+
 def main(argv: list[str] | None = None) -> int:
+    # Redirected output on Windows uses a legacy code page (cp1252) that lacks characters the
+    # LLM writes, such as the non-breaking hyphen: show "?" for those instead of crashing.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="Generate a KapexAI plan for one query.")
     parser.add_argument("query", nargs="?")
     parser.add_argument("--json", action="store_true", help="print the Plan JSON")
@@ -119,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--market", help=f"a country code from the questions (e.g. GBR), or '{NOT_SURE}'")
     parser.add_argument("--home", help="a country code from the questions, e.g. IND")
     parser.add_argument("--direction", choices=["export", "import"])
+    parser.add_argument("-o", "--output", metavar="FILE", help="write to FILE (UTF-8) instead of the screen")
     parser.add_argument("-v", "--verbose", action="store_true", help="log what the verifier dropped")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
@@ -126,18 +143,18 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.check_data:
-            print(check_data())
+            emit(check_data(), args.output)
             return 0
         if not args.query:
             parser.error("a query is required")
         answers = Answers(product=args.product, product_query=args.product_query,
                           market=args.market, home=args.home, direction=args.direction)
         if args.facts_only:
-            print(format_evidence(default_pipeline(use_llm=False).facts(args.query, answers)))
+            emit(format_evidence(default_pipeline(use_llm=False).facts(args.query, answers)), args.output)
             return 0
         pipeline = default_pipeline()
         if args.questions:
-            print(format_intake(pipeline.intake(args.query, answers)))
+            emit(format_intake(pipeline.intake(args.query, answers)), args.output)
             return 0
         result = pipeline.run(args.query, answers)
     except OutOfScope as e:
@@ -146,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     except (UnknownAnswer, ReferenceUnavailable, LLMError, PlanningFailed) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    print(result.plan.model_dump_json(indent=2) if args.json else format_plan(result.plan))
+    emit(result.plan.model_dump_json(indent=2) if args.json else format_plan(result.plan), args.output)
     return 0
 
 

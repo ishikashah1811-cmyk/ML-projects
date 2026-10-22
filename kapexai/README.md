@@ -114,6 +114,7 @@ python -m app.cli --questions "export basmati rice to Dubai"     # what /intake 
 python -m app.cli --product 100630 "export basmati rice to Dubai" # answer it
 python -m app.cli "I want to export Alphonso mangoes from India to Dubai"
 python -m app.cli --json -v "..."        # Plan JSON; -v logs what the verifier dropped
+python -m app.cli -o plan.txt "..."      # save to a file (UTF-8) instead of printing
 uvicorn app.main:app --reload            # API on http://localhost:8000 (/docs to try it)
 ```
 

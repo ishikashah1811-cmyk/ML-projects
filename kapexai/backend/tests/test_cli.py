@@ -1,3 +1,6 @@
+import io
+import sys
+
 import pytest
 
 from app import cli
@@ -110,3 +113,23 @@ def test_facts_only_lists_close_products_to_pick_from(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Several products fit. Pick one with --product CODE:" in out
     assert "  100630  Cereals; rice, semi-milled or wholly milled" in out
+
+
+HYPHENATED = good_draft("Get a pre\u2011export inspection; exports were {f1}.")  # non-breaking hyphen
+
+
+def test_output_file_is_utf8(monkeypatch, capsys, tmp_path):
+    use(monkeypatch, HYPHENATED)
+    target = tmp_path / "plan.txt"
+    assert cli.main(["-o", str(target), "export mangoes to United Arab Emirates"]) == 0
+    assert "pre\u2011export" in target.read_text(encoding="utf-8")
+    assert f"Saved to {target}" in capsys.readouterr().out
+
+
+def test_a_narrow_console_encoding_never_crashes(monkeypatch):
+    use(monkeypatch, HYPHENATED)
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # Windows, redirected
+    assert cli.main(["export mangoes to United Arab Emirates"]) == 0
+    sys.stdout.flush()
+    assert b"pre?export" in raw.getvalue()

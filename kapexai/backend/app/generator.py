@@ -1,17 +1,14 @@
-"""Action-path generator: asks Claude for a step-by-step plan built only on fetched facts.
+"""Action-path generator: asks the LLM for a step-by-step plan built only on fetched facts.
 
-Claude sees each fact's id, label and value, so it can reason about them, but it must
+The LLM sees each fact's id, label and value, so it can reason about them, but it must
 cite them as {fact_id} placeholders. The verifier enforces that afterwards.
 """
 
-import os
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-import anthropic
-
 from app.draft import ActionPathDraft, PlanDraft
-from app.llm import DEFAULT_MODEL, parse_structured
+from app.llm import DEFAULT_MODEL, LLM, ClaudeLLM
 from app.planner import Intent
 from app.schemas import Fact
 
@@ -90,17 +87,16 @@ def build_prompt(intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
 
 
 class ActionPathGenerator:
-    def __init__(self, client: anthropic.Anthropic | None = None, *, model: str | None = None,
-                 effort: str | None = None, max_tokens: int = 16000) -> None:
-        self.client = client or anthropic.Anthropic()
-        self.model = model or os.environ.get("KAPEXAI_MODEL", DEFAULT_MODEL)
-        self.effort = effort or os.environ.get("KAPEXAI_EFFORT", DEFAULT_EFFORT)
+    def __init__(self, llm: LLM | None = None, *, model: str = DEFAULT_MODEL,
+                 effort: str = DEFAULT_EFFORT, max_tokens: int = 16000) -> None:
+        self.llm = llm or ClaudeLLM()
+        self.model = model
+        self.effort = effort
         self.max_tokens = max_tokens
 
     def generate(self, intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
                  feedback: str | None = None) -> PlanDraft:
-        draft = parse_structured(
-            self.client,
+        draft = self.llm.parse(
             model=self.model,
             effort=self.effort,
             max_tokens=self.max_tokens,

@@ -1,6 +1,6 @@
 """Reads a request: is it in scope, and what product, countries and direction does it mean?
 
-ClaudeReader does this in one short, low-effort call, before anything is fetched. It writes
+LLMReader does this in one short, low-effort call, before anything is fetched. It writes
 the product in plain words and countries as ISO 3166 alpha-3 codes ("Dubai" -> ARE); code
 then looks those up in Comtrade's official lists, so nothing it writes is used unchecked.
 Readings are cached per query, so /intake followed by /plan reads once.
@@ -9,16 +9,14 @@ RuleReader needs no LLM. It finds official country names in the text and always 
 in scope, for trying the data side without an API key.
 """
 
-import os
 import re
 import threading
 from collections import OrderedDict
 from typing import Literal, Protocol
 
-import anthropic
 from pydantic import BaseModel, Field
 
-from app.llm import DEFAULT_MODEL, RefusalError, parse_structured
+from app.llm import DEFAULT_MODEL, LLM, ClaudeLLM, RefusalError
 from app.reference import ReferenceData
 
 DEFAULT_EFFORT = "low"
@@ -78,12 +76,12 @@ def _declined() -> Reading:
                    product="", home_country="", counterpart_country="")
 
 
-class ClaudeReader:
-    def __init__(self, client: anthropic.Anthropic | None = None, *, model: str | None = None,
-                 effort: str | None = None, max_tokens: int = 4000) -> None:
-        self.client = client or anthropic.Anthropic()
-        self.model = model or os.environ.get("KAPEXAI_READER_MODEL", DEFAULT_MODEL)
-        self.effort = effort or os.environ.get("KAPEXAI_READER_EFFORT", DEFAULT_EFFORT)
+class LLMReader:
+    def __init__(self, llm: LLM | None = None, *, model: str = DEFAULT_MODEL,
+                 effort: str = DEFAULT_EFFORT, max_tokens: int = 4000) -> None:
+        self.llm = llm or ClaudeLLM()
+        self.model = model
+        self.effort = effort
         self.max_tokens = max_tokens
         self._cache: OrderedDict[str, Reading] = OrderedDict()
         self._lock = threading.Lock()
@@ -96,8 +94,7 @@ class ClaudeReader:
                 return self._cache[key]
 
         try:
-            reading = parse_structured(
-                self.client,
+            reading = self.llm.parse(
                 model=self.model,
                 effort=self.effort,
                 max_tokens=self.max_tokens,

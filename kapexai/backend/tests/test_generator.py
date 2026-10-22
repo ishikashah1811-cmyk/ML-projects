@@ -6,7 +6,7 @@ import pytest
 
 from app.draft import PlanDraft
 from app.generator import SYSTEM_PROMPT, ActionPathGenerator, build_prompt
-from app.llm import DEFAULT_MODEL, FALLBACK_BETA, BadOutputError, LLMError, RefusalError
+from app.llm import DEFAULT_MODEL, FALLBACK_BETA, BadOutputError, ClaudeLLM, LLMError, RefusalError
 from app.planner import build_intent
 from app.reader import Reading
 from app.schemas import Fact
@@ -42,13 +42,6 @@ DRAFT = {
 }
 
 
-@pytest.fixture(autouse=True)
-def default_settings(monkeypatch):
-    """A developer's shell settings must not change what these tests expect."""
-    monkeypatch.delenv("KAPEXAI_MODEL", raising=False)
-    monkeypatch.delenv("KAPEXAI_EFFORT", raising=False)
-
-
 def message(text: str | None, stop_reason: str = "end_turn") -> dict:
     content = [] if text is None else [{"type": "text", "text": text}]
     return {"id": "msg_test", "type": "message", "role": "assistant", "model": DEFAULT_MODEL,
@@ -64,7 +57,7 @@ def generator(body: dict, status: int = 200, seen: list | None = None, **kwargs)
 
     client = anthropic.Anthropic(api_key="test-key", max_retries=0,
                                  http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
-    return ActionPathGenerator(client, **kwargs)
+    return ActionPathGenerator(ClaudeLLM(client), **kwargs)
 
 
 def test_returns_parsed_draft():
@@ -96,10 +89,10 @@ def test_request_shape():
     assert "Some gap" in prompt
 
 
-def test_model_and_effort_can_be_overridden(monkeypatch):
-    monkeypatch.setenv("KAPEXAI_MODEL", "claude-sonnet-5-5")
+def test_model_and_effort_can_be_set():
     seen = []
-    generator(message(json.dumps(DRAFT)), seen=seen, effort="high").generate(INTENT, FACTS, [])
+    generator(message(json.dumps(DRAFT)), seen=seen, model="claude-sonnet-5-5",
+              effort="high").generate(INTENT, FACTS, [])
     body = json.loads(seen[0].content)
     assert (body["model"], body["output_config"]["effort"]) == ("claude-sonnet-5-5", "high")
 

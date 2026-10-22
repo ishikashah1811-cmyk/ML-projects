@@ -4,16 +4,9 @@ import anthropic
 import httpx2
 import pytest
 
-from app.llm import DEFAULT_MODEL, FALLBACK_BETA, LLMError
-from app.reader import DECLINED_REASON, SYSTEM_PROMPT, ClaudeReader, RuleReader
+from app.llm import DEFAULT_MODEL, FALLBACK_BETA, ClaudeLLM, LLMError
+from app.reader import DECLINED_REASON, SYSTEM_PROMPT, LLMReader, RuleReader
 from tests.fakes import REFERENCE
-
-
-@pytest.fixture(autouse=True)
-def default_settings(monkeypatch):
-    monkeypatch.delenv("KAPEXAI_READER_MODEL", raising=False)
-    monkeypatch.delenv("KAPEXAI_READER_EFFORT", raising=False)
-
 
 IN_SCOPE = {"in_scope": True, "reason": "", "direction": "export", "product": "fresh mangoes",
             "home_country": "", "counterpart_country": "ARE"}
@@ -33,7 +26,7 @@ def reply(reading: dict | None, stop_reason: str = "end_turn", status: int = 200
             "usage": {"input_tokens": 10, "output_tokens": 5}}
 
 
-def reader(*bodies, status: int = 200, seen: list | None = None) -> ClaudeReader:
+def reader(*bodies, status: int = 200, seen: list | None = None, **kwargs) -> LLMReader:
     queue = list(bodies)
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -43,10 +36,10 @@ def reader(*bodies, status: int = 200, seen: list | None = None) -> ClaudeReader
 
     client = anthropic.Anthropic(api_key="test-key", max_retries=0,
                                  http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
-    return ClaudeReader(client)
+    return LLMReader(ClaudeLLM(client), **kwargs)
 
 
-# ---------- ClaudeReader ----------
+# ---------- LLMReader, with Claude ----------
 
 def test_reads_scope_product_and_countries():
     reading = reader(reply(IN_SCOPE)).read("export mangoes to Dubai")
@@ -83,11 +76,9 @@ def test_request_shape():
         "in_scope", "reason", "direction", "product", "home_country", "counterpart_country"}
 
 
-def test_model_and_effort_from_environment(monkeypatch):
-    monkeypatch.setenv("KAPEXAI_READER_MODEL", "claude-sonnet-5-5")
-    monkeypatch.setenv("KAPEXAI_READER_EFFORT", "medium")
+def test_model_and_effort_can_be_set():
     seen = []
-    reader(reply(IN_SCOPE), seen=seen).read("export mangoes")
+    reader(reply(IN_SCOPE), seen=seen, model="claude-sonnet-5-5", effort="medium").read("export mangoes")
     body = json.loads(seen[0].content)
     assert (body["model"], body["output_config"]["effort"]) == ("claude-sonnet-5-5", "medium")
 

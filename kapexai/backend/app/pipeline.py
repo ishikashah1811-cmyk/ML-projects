@@ -5,15 +5,13 @@ import os
 from dataclasses import dataclass
 from typing import Protocol
 
-import anthropic
-
 from app.fetchers import ComtradeFetcher
 from app.fetchers.base import FactBook, FetchError, TradeFetcher
 from app.generator import ActionPathGenerator, DraftGenerator
 from app.intake import Intake, questions_for, understood
-from app.llm import BadOutputError, RefusalError
+from app.llm import BadOutputError, RefusalError, settings_from_env
 from app.planner import Answers, Intent, build_intent, intent_gaps, trade_queries
-from app.reader import DECLINED_REASON, ClaudeReader, Reader, Reading, RuleReader
+from app.reader import DECLINED_REASON, LLMReader, Reader, Reading, RuleReader
 from app.reference import ReferenceData, ReferenceStore
 from app.schemas import Fact, Plan
 from app.verifier import VerificationError, VerificationReport, verify
@@ -128,19 +126,22 @@ class PlanPipeline:
 
 
 def default_pipeline(*, use_llm: bool = True) -> PlanPipeline:
-    """Live Comtrade data and code lists; Claude reads the request and writes the plan.
+    """Live Comtrade data and code lists; the configured LLM reads the request and writes the plan.
 
     Everything is configured from the environment (see backend/.env.example). With
-    use_llm=False, queries are read by simple rules and no Claude client is created.
+    use_llm=False, queries are read by simple rules and no LLM is used.
     """
     default_home = os.environ.get("KAPEXAI_DEFAULT_HOME") or None
     reference = ReferenceStore()
     if not use_llm:
         return PlanPipeline(ComtradeFetcher(), _NoGenerator(), reader=None, reference=reference,
                             default_home=default_home)
-    client = anthropic.Anthropic()
-    return PlanPipeline(ComtradeFetcher(), ActionPathGenerator(client), reader=ClaudeReader(client),
-                        reference=reference, default_home=default_home)
+    s = settings_from_env()
+    generator = ActionPathGenerator(s.llm, model=s.plan_model, effort=s.plan_effort,
+                                    max_tokens=s.plan_max_tokens)
+    reader = LLMReader(s.llm, model=s.reader_model, effort=s.reader_effort, max_tokens=s.reader_max_tokens)
+    return PlanPipeline(ComtradeFetcher(), generator, reader=reader, reference=reference,
+                        default_home=default_home)
 
 
 class _NoGenerator:

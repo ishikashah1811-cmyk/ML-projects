@@ -13,26 +13,32 @@ Nothing is hardcoded:
 
 ## External APIs
 
-| API | Used for | Key |
+| API | Used for | Cost |
 |---|---|---|
-| Anthropic (Claude) | reading the request, writing the plan | `ANTHROPIC_API_KEY`, required for plans |
-| UN Comtrade data API | trade values and weights, by partner country | none (free preview); `COMTRADE_API_KEY` raises the limits |
-| UN Comtrade reference files | official HS product codes, reporter and partner countries | none |
+| An LLM: Groq, Ollama or Claude | reading the request, writing the plan | Groq's free tier and Ollama are free; Claude is paid |
+| UN Comtrade data API | trade values and weights, by partner country | free without a key (one year per request); `COMTRADE_API_KEY` raises the limits |
+| UN Comtrade reference files | official HS product codes, reporter and partner countries | free |
+
+The LLM is chosen in `backend/.env` with `KAPEXAI_LLM_PROVIDER`:
+- **`openai_compatible`**: any OpenAI-compatible chat API, set with `KAPEXAI_LLM_BASE_URL`, `KAPEXAI_LLM_API_KEY` and `KAPEXAI_MODEL`. That covers Groq's free tier, or Ollama running a model on your own computer. It uses JSON mode with the schema in the prompt, and checks the answer against the schema.
+- **`anthropic`**: Claude through the official SDK, with structured outputs. This is the default if nothing is set.
+
+Either way, the verifier applies the same rule: no number reaches the user unless it comes from a fetched fact.
 
 ## How a request flows
 
 ```
 query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator ──▶ verifier ──▶ Plan JSON
-          Claude:     names→codes   Facts f1..fn   Claude draft   drops what is
+          LLM:        names→codes   Facts f1..fn   LLM draft      drops what is
           in scope?   via Comtrade  (Comtrade)     {f1} only      not backed by a fact
           what/where? lists+answers
 ```
 
-0. **Reader** (`app/reader.py`) makes one short, low-effort Claude call before anything is fetched:
+0. **Reader** (`app/reader.py`) makes one short, low-effort LLM call before anything is fetched:
    - **Scope:** is this a legal business or trade request? Off-topic and harmful requests (smuggling, sanctions evasion, counterfeits and so on) are stopped here, with a reason for the user. If the model refuses even to read a request, that counts as out of scope.
    - **Reading:** what the request means. Export or import, the product in plain words, and the home and target countries as ISO codes ("Dubai" becomes ARE).
    - Each query is read once, and the reading is cached.
-   - Without Claude (`--facts-only`), `RuleReader` matches official country names in the text instead.
+   - Without an LLM (`--facts-only`), `RuleReader` matches official country names in the text instead.
 1. **Reference lists** (`app/reference.py`) are Comtrade's official HS product codes and country lists. They are downloaded on first use and cached in `backend/.cache` for a week. If Comtrade is down, an older cached copy is used.
    - The product search compares the user's words with the official descriptions. Rarer words count for more, and common words such as "fresh" can never pick a product on their own.
 2. **Planner** (`app/planner.py`) looks up what the reader wrote in those lists.
@@ -51,14 +57,14 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - the top 5 partner countries, and the user's target market if it is not among them
 
    Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap.
-4. **Generator** (`app/generator.py`) sends Claude the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` through structured outputs.
+4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON.
 5. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
    - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
    - A title that carries data falls back to a neutral title.
    - It cleans step ids, removes unknown and self dependencies, and breaks any cycle.
    - Everything it changes is recorded in a `VerificationReport`.
-6. **Pipeline** (`app/pipeline.py`) runs these steps. If a draft is unusable, it retries once and tells Claude what went wrong. If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
+6. **Pipeline** (`app/pipeline.py`) runs these steps. If a draft is unusable, it retries once and tells the LLM what went wrong. If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
 
 ## Layout
 
@@ -67,12 +73,12 @@ backend/
   app/
     schemas.py       Fact + Plan contract (frontend and backend both build against this)
     reference.py     Comtrade's official code lists: download, cache, product search, country lookup
-    reader.py        Claude reading (scope, product, countries); RuleReader without an LLM
+    reader.py        LLM reading (scope, product, countries); RuleReader without an LLM
     planner.py       reading + lists + answers → Intent → TradeQuery list
     intake.py        questions and what we understood
     fetchers/        FactBook (fact ids), ComtradeFetcher
     draft.py         what the LLM writes (looser than Plan, so slips can be repaired)
-    llm.py           shared Claude call: structured outputs, refusal fallback, errors
+    llm.py           the LLM: Claude or any OpenAI-compatible API (Groq, Ollama), from .env
     generator.py     action-path prompt
     verifier.py      draft + facts → Plan + VerificationReport
     pipeline.py      end to end; default_pipeline() builds it from the environment
@@ -92,14 +98,14 @@ frontend/            Next.js page that renders Plan JSON
 ```
 cd backend
 pip install -r requirements.txt
-cp .env.example .env                     # put your Anthropic key in .env (git-ignored)
+cp .env.example .env                     # put your Groq key in .env (git-ignored)
 pytest                                   # all offline
 
-# No Anthropic key needed:
+# No LLM key needed:
 python -m app.cli --check-data           # download Comtrade's code lists, show a few lookups
 python -m app.cli --facts-only "export mangoes from India to the United Arab Emirates"
 
-# With the key:
+# With the LLM key:
 python -m app.cli --questions "export basmati rice to Dubai"     # what /intake would ask
 python -m app.cli --product 100630 "export basmati rice to Dubai" # answer it
 python -m app.cli "I want to export Alphonso mangoes from India to Dubai"
@@ -124,15 +130,19 @@ All settings come from `backend/.env` or the shell; the shell wins. See `backend
 
 | Variable | Default | |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | | Claude credentials (or `ant auth login`) |
+| `KAPEXAI_LLM_PROVIDER` | `anthropic` | `openai_compatible` (Groq, Ollama, ...) or `anthropic` (Claude) |
+| `KAPEXAI_LLM_BASE_URL` / `KAPEXAI_LLM_API_KEY` | none | for `openai_compatible`, e.g. `https://api.groq.com/openai/v1` |
+| `ANTHROPIC_API_KEY` | | Claude credentials, for `anthropic` |
 | `KAPEXAI_DEFAULT_HOME` | none (`IND` in `.env.example`) | home country when the request does not say; empty means ask |
 | `COMTRADE_API_KEY` | none | uses Comtrade's subscription endpoint with higher limits; sent as a header, never stored in facts |
 | `COMTRADE_DATA_URL` | preview endpoint, or subscription endpoint with a key | Comtrade data endpoint |
 | `COMTRADE_REFERENCE_URL` | `https://comtradeapi.un.org/files/v1/app/reference` | where the code lists are downloaded from |
 | `KAPEXAI_CACHE_DIR` | `backend/.cache` | where the code lists are cached |
 | `KAPEXAI_REFERENCE_TTL_HOURS` | `168` | how long before the code lists are downloaded again |
-| `KAPEXAI_MODEL` / `KAPEXAI_EFFORT` | `claude-opus-5-5` / `medium` | plan generator |
-| `KAPEXAI_READER_MODEL` / `KAPEXAI_READER_EFFORT` | `claude-opus-5-5` / `low` | request reader |
+| `KAPEXAI_MODEL` | `claude-opus-5-5` for Claude; required otherwise | plan generator model |
+| `KAPEXAI_READER_MODEL` | same as `KAPEXAI_MODEL` | request reader model |
+| `KAPEXAI_MAX_TOKENS` / `KAPEXAI_READER_MAX_TOKENS` | 16000 / 4000 for Claude, 4096 / 1024 otherwise | output limits; free tiers count them against per-minute limits |
+| `KAPEXAI_EFFORT` / `KAPEXAI_READER_EFFORT` | `medium` / `low` | Claude only |
 | `KAPEXAI_CORS_ORIGINS` | `http://localhost:3000` | comma-separated, for the frontend |
 
 ### API
@@ -156,7 +166,7 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 **`POST /plan`** returns `Plan` JSON with status 200. It does not require answers: without them, an unmatched product still gets a plan, with no trade figures. Errors:
 - 400: out of scope, with the reason
 - 422: a bad query, or an answer that is not in Comtrade's lists
-- 503: Claude or Comtrade's code lists cannot be reached
+- 503: the LLM or Comtrade's code lists cannot be reached
 - 502: no draft survives verification after the retry
 
 ## Build order

@@ -5,7 +5,7 @@ so a slip by the model reaches the verifier and costs one sentence, not the whol
 The LLM never writes facts; those come from fetchers.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas import FrameworkName, StepKind
 
@@ -15,13 +15,34 @@ DATA_RULE = (
 )
 
 
+def ask_for(*names: str):
+    """Lists fields as required in the schema the LLM sees, while code may still leave them out."""
+    def extra(schema: dict) -> None:
+        schema["required"] = [*schema.get("required", []), *names]
+    return extra
+
+
 class DraftStep(BaseModel):
+    model_config = ConfigDict(json_schema_extra=ask_for("first_action", "done_when", "needs"))
+
     id: str = Field(description="Short id such as s1, s2, s3")
     title: str = Field(description="A few words naming the action. No numbers, no placeholders.")
     kind: StepKind
-    description: str = Field(description=f"One to three sentences: what to do and why. {DATA_RULE}")
+    description: str = Field(description=f"One or two sentences: what to do and why. {DATA_RULE}")
     depends_on: list[str] = Field(
         default_factory=list, description="Ids of steps that must be done before this one"
+    )
+    first_action: str = Field(
+        default="",
+        description=f"One sentence starting with a verb: the first concrete thing to do. {DATA_RULE}",
+    )
+    done_when: str = Field(
+        default="", description=f"One sentence: how the user knows this step is finished. {DATA_RULE}"
+    )
+    needs: list[str] = Field(
+        default_factory=list,
+        description="Documents, registrations, agencies or contacts involved, as short names. "
+                    "No numbers, no placeholders.",
     )
 
 
@@ -39,7 +60,14 @@ class DraftFramework(BaseModel):
 class ActionPathDraft(BaseModel):
     """Output of the action-path generator."""
 
+    model_config = ConfigDict(json_schema_extra=ask_for("summary"))
+
     title: str = Field(description="Short plan title. No numbers, no placeholders.")
+    summary: str = Field(
+        default="",
+        description=f"The short version in two or three sentences: what the facts say about this "
+                    f"market and what to do first. {DATA_RULE}",
+    )
     steps: list[DraftStep] = Field(description="The action path, in the order to do it")
     insufficient_data: list[str] = Field(
         description=(

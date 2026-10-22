@@ -20,40 +20,70 @@ RETRIEVED = datetime(2026, 10, 20, 10, 0, tzinfo=timezone.utc)
 WHAT = "India's exports of guavas, mangoes and mangosteens (HS 080450)"
 QUERY = "I want to export Alphonso mangoes from India to Dubai"
 
-FACTS = [
-    (f"Value of {WHAT} to all countries", 60000000, "USD", "2024"),
-    (f"Value of {WHAT} to all countries", 52000000, "USD", "2023"),
-    (f"Net weight of {WHAT} to all countries", 35000000, "kg", "2024"),
-    (f"Value of {WHAT} to United Arab Emirates", 21000000, "USD", "2024"),
-    (f"Value of {WHAT} to United Kingdom", 9500000, "USD", "2024"),
-    (f"Value of {WHAT} to Saudi Arabia", 4200000, "USD", "2024"),
+ALL = "all countries"
+FACTS = [  # label, value, unit, period, partner
+    (f"Value of {WHAT} to all countries", 60000000, "USD", "2024", ALL),
+    (f"Value of {WHAT} to all countries", 52000000, "USD", "2023", ALL),
+    (f"Net weight of {WHAT} to all countries", 35000000, "kg", "2024", ALL),
+    (f"Value of {WHAT} to United Arab Emirates", 21000000, "USD", "2024", "United Arab Emirates"),
+    (f"Value of {WHAT} to United Kingdom", 9500000, "USD", "2024", "United Kingdom"),
+    (f"Value of {WHAT} to Saudi Arabia", 4200000, "USD", "2024", "Saudi Arabia"),
+    (f"Value of {WHAT} to USA", 8100000, "USD", "2024", "USA"),
+    (f"Value of {WHAT} to Netherlands", 3000000, "USD", "2024", "Netherlands"),
 ]
+FOCUS = "United Arab Emirates"
 
 DRAFT = {
     "title": "Export Alphonso mangoes to the UAE",
+    "summary": "The United Arab Emirates is the biggest buyer of this product from India, at {f4}. "
+               "Total exports grew from {f2} to {f1}. Start with your exporter code and APEDA "
+               "registration, since every later step needs them.",
     "steps": [
-        {"id": "s1", "title": "Size the market", "kind": "research",
-         "description": "Exports of this product from India were {f1}, up from {f2} the year before. "
-                        "The United Arab Emirates was the largest buyer at {f4}."},
-        {"id": "s2", "title": "Get an Importer-Exporter Code", "kind": "legal", "depends_on": ["s1"],
-         "description": "Apply to the Directorate General of Foreign Trade for an Importer-Exporter "
-                        "Code, which every Indian exporter needs."},
+        {"id": "s1", "title": "Check what buyers want", "kind": "research",
+         "description": "India's exports of this product reached {f1}, and the United Arab Emirates "
+                        "bought {f4} of it. These figures cover all mangoes, guavas and mangosteens, "
+                        "not only Alphonso.",
+         "first_action": "Ask two Dubai fruit importers which mango grades and pack sizes they buy most.",
+         "done_when": "You know the grade and season your first buyers want.",
+         "needs": ["Importer contacts in Dubai"]},
+        {"id": "s2", "title": "Get your exporter code", "kind": "legal", "depends_on": ["s1"],
+         "description": "Every Indian exporter needs an Importer-Exporter Code from the Directorate "
+                        "General of Foreign Trade. It is issued online.",
+         "first_action": "Apply for an Importer-Exporter Code on the DGFT website.",
+         "done_when": "You have your Importer-Exporter Code.",
+         "needs": ["PAN card", "Bank account in the business name", "DGFT online account"]},
         {"id": "s3", "title": "Register with APEDA", "kind": "legal", "depends_on": ["s2"],
-         "description": "Register with the Agricultural and Processed Food Products Export "
-                        "Development Authority, which covers fresh fruit exports."},
+         "description": "Fresh fruit exporters register with the Agricultural and Processed Food "
+                        "Products Export Development Authority.",
+         "first_action": "Apply for a Registration-cum-Membership Certificate on the APEDA website.",
+         "done_when": "You have your APEDA registration certificate.",
+         "needs": ["Importer-Exporter Code", "APEDA registration certificate"]},
         {"id": "s4", "title": "Line up a packhouse", "kind": "logistics", "depends_on": ["s1"],
          "description": "Use an approved packhouse that can sort, grade and treat fruit to the "
-                        "standard your buyer's country requires."},
-        {"id": "s5", "title": "Plan plant-health paperwork", "kind": "legal", "depends_on": ["s3", "s4"],
-         "description": "Book the plant quarantine inspection so each shipment leaves with a "
-                        "phytosanitary certificate. Confirm the UAE's current import rules with "
-                        "your clearing agent."},
+                        "standard your buyer's country asks for.",
+         "first_action": "Call two APEDA-approved packhouses near your farm and ask about their "
+                         "treatment and grading.",
+         "done_when": "A packhouse has agreed to handle your first shipment.",
+         "needs": ["APEDA-approved packhouse"]},
+        {"id": "s5", "title": "Get plant-health paperwork", "kind": "legal", "depends_on": ["s3", "s4"],
+         "description": "Each shipment needs a phytosanitary certificate from India's plant "
+                        "quarantine service. Confirm the UAE's current import rules with your "
+                        "clearing agent.",
+         "first_action": "Book a plant quarantine inspection for your first lot.",
+         "done_when": "Your first lot has its phytosanitary certificate.",
+         "needs": ["Phytosanitary certificate", "Clearing agent"]},
         {"id": "s6", "title": "Price and get paid safely", "kind": "finance", "depends_on": ["s2"],
-         "description": "Get quotes for air and sea freight, then set prices that cover them. Use a "
-                        "letter of credit or advance payment for first orders."},
+         "description": "Get freight quotes, then set prices that cover them. For first orders, use "
+                        "a letter of credit or ask for payment in advance.",
+         "first_action": "Ask two freight forwarders for air and sea quotes to Dubai.",
+         "done_when": "You have a price list and agreed payment terms.",
+         "needs": ["Freight quotes", "Letter of credit"]},
         {"id": "s7", "title": "Find first buyers", "kind": "sales", "depends_on": ["s5", "s6"],
-         "description": "Approach importers and supermarket buyers in Dubai with a small trial "
-                        "shipment. The United Kingdom at {f5} is a second market to test later."},
+         "description": "Offer importers and supermarket buyers in Dubai a small trial shipment. "
+                        "The United Kingdom, at {f5}, is a second market to test later.",
+         "first_action": "Send samples and your price list to three Dubai importers.",
+         "done_when": "You have a signed order for a trial shipment.",
+         "needs": ["Product samples", "Price list"]},
     ],
     "frameworks": [
         {"framework": "swot", "title": "SWOT for mango exports to the UAE", "groups": [
@@ -78,9 +108,13 @@ DRAFT = {
 
 def build():
     book = FactBook()
-    for label, value, unit, period in FACTS:
+    for label, value, unit, period, partner in FACTS:
+        tags = {"source": "sample", "reporter": "India", "flow": "export", "product": "080450",
+                "measure": "net_weight" if unit == "kg" else "trade_value", "partner": partner}
+        if partner == FOCUS:
+            tags["focus"] = "yes"
         book.add(label=label, value=value, unit=unit, source_name=SOURCE, url=URL,
-                 data_period=period, retrieved_at=RETRIEVED)
+                 data_period=period, retrieved_at=RETRIEVED, tags=tags)
     plan, report = verify(PlanDraft.model_validate(DRAFT), book.facts, query=QUERY)
     if not report.clean:
         raise SystemExit(f"sample draft did not pass the verifier cleanly:\n{report.summary()}")

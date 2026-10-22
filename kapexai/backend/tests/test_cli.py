@@ -81,6 +81,21 @@ def test_full_run_prints_rendered_plan(monkeypatch, capsys):
     assert "Exports were 50 USD million (2024) [f1]." in out
 
 
+def test_plan_shows_summary_first_action_done_when_and_needs(monkeypatch, capsys):
+    draft = good_draft()
+    draft.summary = "Exports were {f1}, so start small."
+    draft.steps[0].first_action = "Call two importers."
+    draft.steps[0].done_when = "You have a price."
+    draft.steps[0].needs = ["Importer list", "Price sheet"]
+    use(monkeypatch, draft)
+    assert cli.main(["export mangoes to United Arab Emirates"]) == 0
+    out = capsys.readouterr().out
+    assert "Exports were 50 USD million (2024) [f1], so start small." in out
+    assert "   First: Call two importers." in out
+    assert "   Done when: You have a price." in out
+    assert "   You'll need: Importer list; Price sheet" in out
+
+
 def test_questions_lists_official_choices(monkeypatch, capsys):
     use(monkeypatch)
     assert cli.main(["--questions", "export basmati rice to United Kingdom"]) == 0

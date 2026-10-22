@@ -89,10 +89,19 @@ def check_data() -> str:
 
 def format_plan(plan: Plan) -> str:
     lines = [plan.title, "=" * len(plan.title), ""]
+    if plan.summary:
+        lines += [render(plan, plan.summary), ""]
     for n, step in enumerate(plan.steps, 1):
         after = f"  (after {', '.join(step.depends_on)})" if step.depends_on else ""
         lines += [f"{n}. [{step.kind}] {step.title}  <{step.id}>{after}",
-                  f"   {render(plan, step.description)}", ""]
+                  f"   {render(plan, step.description)}"]
+        if step.first_action:
+            lines.append(f"   First: {render(plan, step.first_action)}")
+        if step.done_when:
+            lines.append(f"   Done when: {render(plan, step.done_when)}")
+        if step.needs:
+            lines.append(f"   You'll need: {'; '.join(step.needs)}")
+        lines.append("")
     for fw in plan.frameworks:
         lines += [fw.title, "-" * len(fw.title)]
         for group in fw.groups:

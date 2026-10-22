@@ -32,6 +32,7 @@ class FactBook:
         data_period: str,
         retrieved_at: datetime,
         quote: str | None = None,
+        tags: dict[str, str] | None = None,
     ) -> Fact:
         fact = Fact(
             id=f"f{len(self._facts) + 1}",
@@ -43,6 +44,7 @@ class FactBook:
             data_period=data_period,
             retrieved_at=retrieved_at,
             quote=quote,
+            tags=tags or {},
         )
         self._facts[fact.id] = fact
         return fact

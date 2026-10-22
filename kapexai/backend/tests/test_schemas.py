@@ -255,3 +255,22 @@ def test_computed_fact_ids_not_in_schema_the_llm_sees():
     schema = Plan.model_json_schema()  # validation mode: what the LLM must produce
     assert "fact_ids" not in schema["$defs"]["Step"]["properties"]
     assert "fact_ids" not in schema["$defs"]["Claim"]["properties"]
+
+
+@pytest.mark.parametrize("where", ["summary", "first_action", "done_when"])
+def test_unknown_fact_in_new_text_fields_rejected(where):
+    plan = make_plan()
+    if where == "summary":
+        plan["summary"] = "Exports were {f99}."
+    else:
+        plan["steps"][0][where] = "Exports were {f99}."
+    with pytest.raises(ValidationError, match="f99"):
+        Plan.model_validate(plan)
+
+
+def test_new_fields_are_optional_and_step_facts_cover_them():
+    plan = Plan.model_validate(make_plan())
+    assert (plan.summary, plan.steps[1].first_action, plan.steps[1].needs) == ("", "", [])
+    data = make_plan()
+    data["steps"][1]["done_when"] = "Done once exports pass {f1}."
+    assert Plan.model_validate(data).steps[1].fact_ids == ["f1"]

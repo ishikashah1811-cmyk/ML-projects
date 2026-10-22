@@ -88,6 +88,13 @@ class Fact(BaseModel):
         default=None,
         description="Snippet of source text containing the value, used for verification",
     )
+    tags: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "What the value describes, in a form code can use (for charts), set by the fetcher: "
+            "e.g. measure 'trade_value', partner 'United Arab Emirates', focus 'yes'"
+        ),
+    )
 
     def display(self) -> str:
         """For reading: "27 million USD (2025)"."""
@@ -128,11 +135,21 @@ class Step(BaseModel):
     depends_on: list[str] = Field(
         default_factory=list, description="Ids of steps that must happen first"
     )
+    first_action: str = Field(
+        default="", description="The first concrete thing to do. Data only via placeholders."
+    )
+    done_when: str = Field(
+        default="", description="How the user knows the step is finished. Data only via placeholders."
+    )
+    needs: list[str] = Field(
+        default_factory=list,
+        description="Documents, registrations, agencies or contacts involved, as short names",
+    )
 
     @computed_field
     @property
     def fact_ids(self) -> list[str]:
-        return extract_fact_ids(self.description)
+        return extract_fact_ids(" ".join([self.description, self.first_action, self.done_when]))
 
 
 class ClaimGroup(BaseModel):
@@ -155,6 +172,9 @@ class Plan(BaseModel):
 
     query: str = Field(min_length=1)
     title: str = Field(min_length=1)
+    summary: str = Field(
+        default="", description="The short version, in a few sentences. Data only via placeholders."
+    )
     steps: list[Step] = Field(min_length=1)
     frameworks: list[FrameworkSection] = Field(default_factory=list)
     facts: dict[str, Fact] = Field(default_factory=dict)
@@ -201,7 +221,7 @@ class Plan(BaseModel):
     @model_validator(mode="after")
     def _check_fact_references(self):
         """Every {placeholder} must point to a fact that exists. First piece of the verifier."""
-        refs: list[tuple[str, str]] = []
+        refs: list[tuple[str, str]] = [("summary", fid) for fid in extract_fact_ids(self.summary)]
         for step in self.steps:
             refs += [(f"step '{step.id}'", fid) for fid in step.fact_ids]
         for fw in self.frameworks:

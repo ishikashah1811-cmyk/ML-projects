@@ -29,6 +29,8 @@ SOURCE_NAME = "UN Comtrade"
 WORLD = 0
 NON_COUNTRY_PARTNERS = NON_COUNTRY_CODES
 FLOW_CODES = {"export": "X", "import": "M"}
+MEASURES = {"primaryValue": "trade_value", "netWgt": "net_weight"}
+ALL = "all countries"
 QUOTE_KEYS = ("refYear", "reporterCode", "flowCode", "cmdCode", "partnerCode", "primaryValue", "netWgt")
 RETRY_HINT_RE = re.compile(r"try again in (\d+(?:\.\d+)?) second", re.IGNORECASE)
 
@@ -134,9 +136,16 @@ class ComtradeFetcher:
         year = years_with_total[0]
         rows = by_year[year]
 
-        def add(row: dict, key: str, label: str, unit: str, period: int) -> None:
+        focus = query.focus_partner
+        common = {"source": "comtrade", "reporter": query.reporter.name, "flow": query.flow,
+                  "product": query.product.code}
+
+        def add(row: dict, key: str, label: str, unit: str, period: int, partner: str) -> None:
             value = _number(row, key)
             if value is not None:
+                tags = {**common, "measure": MEASURES[key], "partner": partner}
+                if focus is not None and row.get("partnerCode") == focus.code:
+                    tags["focus"] = "yes"
                 book.add(
                     label=label,
                     value=value,
@@ -146,13 +155,14 @@ class ComtradeFetcher:
                     data_period=str(period),
                     retrieved_at=retrieved_at,
                     quote=_quote(row),
+                    tags=tags,
                 )
 
-        add(rows[WORLD], "primaryValue", f"Value of {what} {prep} all countries", "USD", year)
+        add(rows[WORLD], "primaryValue", f"Value of {what} {prep} all countries", "USD", year, ALL)
         previous = by_year.get(year - 1, {}).get(WORLD)
         if previous is not None:
-            add(previous, "primaryValue", f"Value of {what} {prep} all countries", "USD", year - 1)
-        add(rows[WORLD], "netWgt", f"Net weight of {what} {prep} all countries", "kg", year)
+            add(previous, "primaryValue", f"Value of {what} {prep} all countries", "USD", year - 1, ALL)
+        add(rows[WORLD], "netWgt", f"Net weight of {what} {prep} all countries", "kg", year, ALL)
 
         partners = sorted(
             (r for code, r in rows.items()
@@ -162,14 +172,14 @@ class ComtradeFetcher:
         )
         top = partners[: self.top_n]
         for row in top:
-            add(row, "primaryValue", f"Value of {what} {prep} {self._partner_name(row)}", "USD", year)
+            name = self._partner_name(row)
+            add(row, "primaryValue", f"Value of {what} {prep} {name}", "USD", year, name)
 
         gaps = []
-        focus = query.focus_partner
         if focus is not None and all(r["partnerCode"] != focus.code for r in top):
             row = rows.get(focus.code)
             if row is not None and _number(row, "primaryValue") is not None:
-                add(row, "primaryValue", f"Value of {what} {prep} {focus.name}", "USD", year)
+                add(row, "primaryValue", f"Value of {what} {prep} {focus.name}", "USD", year, focus.name)
             else:
                 gaps.append(f"UN Comtrade figures for {what} {prep} {focus.name} in {year}")
         return gaps

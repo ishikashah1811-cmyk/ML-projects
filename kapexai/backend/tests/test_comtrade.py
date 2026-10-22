@@ -121,6 +121,17 @@ def test_focus_partner_outside_top_n_is_added():
     assert last.label.endswith("to USA") and last.value == 1500000.0
 
 
+def test_facts_are_tagged_for_charts():
+    facts, _ = run(serve(FIXTURE), focus=UAE)
+    tags = [f.tags for f in facts.values()]
+    common = {"source": "comtrade", "reporter": "India", "flow": "export", "product": "080450"}
+    assert all(t.items() >= common.items() for t in tags)
+    assert [(t["measure"], t["partner"]) for t in tags[:3]] == [
+        ("trade_value", "all countries"), ("trade_value", "all countries"), ("net_weight", "all countries")]
+    focused = [f for f in facts.values() if f.tags.get("focus") == "yes"]
+    assert [f.tags["partner"] for f in focused] == ["United Arab Emirates"]
+
+
 def test_focus_partner_already_in_top_n_is_not_duplicated():
     facts, _ = run(serve(FIXTURE), focus=UAE, top_n=3)
     assert sum(f.label.endswith("United Arab Emirates") for f in facts.values()) == 1

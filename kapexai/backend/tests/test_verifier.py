@@ -248,3 +248,26 @@ def test_lost_lists_what_the_user_will_not_see_but_not_repairs():
                                              "Do it"]  # two sentences, then the step they emptied
     assert len(report.issues) > len(report.lost)  # the title fallback is a repair, not a loss
     assert [s.id for s in plan.steps] == ["s1"]
+
+
+def test_summary_is_checked_sentence_by_sentence():
+    plan, report = run(draft(summary="The UAE bought {f2}. That is about 40% of the total."))
+    assert plan.summary == "The UAE bought {f2}."
+    assert [i.where for i in report.lost] == ["summary"]
+
+
+def test_first_action_and_done_when_are_checked_but_never_drop_the_step():
+    s = step("s1", "Exports were {f1}.")
+    s.first_action, s.done_when = "Call 3 importers.", "Orders exceed {f2}."
+    plan, report = run(draft([s]))
+    (kept,) = plan.steps
+    assert (kept.first_action, kept.done_when) == ("", "Orders exceed {f2}.")
+    assert [i.where for i in report.lost] == ["step 's1' first action"]
+
+
+def test_needs_drop_data_placeholders_and_repeats():
+    s = step("s1")
+    s.needs = ["Phytosanitary certificate", "Form 10", "Budget of {f1}", "phytosanitary certificate", " "]
+    plan, report = run(draft([s]))
+    assert plan.steps[0].needs == ["Phytosanitary certificate"]
+    assert [i.text for i in report.lost] == ["Form 10", "Budget of {f1}"]

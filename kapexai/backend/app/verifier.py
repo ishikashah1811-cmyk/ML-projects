@@ -8,7 +8,10 @@ records why in a `VerificationReport`:
   {fact_id} placeholder. Small numbers in words ("get three quotes") are allowed, since
   they are usually instructions, not data; the prompt forbids stating data that way.
 - A step whose description loses every sentence is dropped. Steps that depended on it
-  inherit its dependencies, so the order still holds.
+  inherit its dependencies, so the order still holds. A step's first action and "done
+  when" are checked the same way, but may end up empty without dropping the step.
+- The summary is checked sentence by sentence, like a description.
+- "Needs" items (documents, agencies) may not carry data or placeholders; a bad one is dropped.
 - Titles and headings may not carry data. A bad step, framework or plan title falls back
   to a neutral one; a bad group heading drops the group.
 - Step ids are cleaned to the Plan format. Unknown and self dependencies are removed, and
@@ -124,6 +127,7 @@ def verify(
     plan = Plan(
         query=query,
         title=_clean_title(draft.title, DEFAULT_TITLE, "plan title", facts, report),
+        summary=_keep_sentences(draft.summary, facts, "summary", report),
         steps=steps,
         frameworks=_verify_frameworks(draft.frameworks, facts, report),
         facts=dict(facts),
@@ -159,6 +163,20 @@ def _keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
     return " ".join(kept)
 
 
+def _keep_labels(items: Iterable[str], facts: Mapping[str, Fact], where: str,
+                 report: VerificationReport) -> list[str]:
+    """Short names such as documents or agencies: no data, no placeholders, no repeats."""
+    out: list[str] = []
+    for item in (i.strip() for i in items):
+        if not item or item.casefold() in (o.casefold() for o in out):
+            continue
+        if reasons := problems(item, facts, placeholders_allowed=False):
+            report.add(where, "; ".join(reasons), item, lost=True)
+        else:
+            out.append(item)
+    return out
+
+
 def _verify_steps(draft_steps: list[DraftStep], facts: Mapping[str, Fact],
                   report: VerificationReport) -> list[Step]:
     # Clean ids. `lookup` maps what the model may write in depends_on to the clean id.
@@ -183,7 +201,14 @@ def _verify_steps(draft_steps: list[DraftStep], facts: Mapping[str, Fact],
             report.add(where, "step dropped: no sentence survived", step.title, lost=True)
             continue
         title = _clean_title(step.title, STEP_TITLES[step.kind], f"{where} title", facts, report)
-        survivors[cid] = {"title": title, "kind": step.kind, "description": description}
+        survivors[cid] = {
+            "title": title,
+            "kind": step.kind,
+            "description": description,
+            "first_action": _keep_sentences(step.first_action, facts, f"{where} first action", report),
+            "done_when": _keep_sentences(step.done_when, facts, f"{where} done when", report),
+            "needs": _keep_labels(step.needs, facts, f"{where} needs", report),
+        }
 
     deps: dict[str, list[str]] = {}
     for step, cid in zip(draft_steps, ids, strict=True):

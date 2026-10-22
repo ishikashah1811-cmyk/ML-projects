@@ -82,7 +82,7 @@ def test_request_shape():
     schema = body["output_config"]["format"]
     assert schema["type"] == "json_schema"
     assert schema["schema"]["additionalProperties"] is False
-    assert set(schema["schema"]["required"]) == {"title", "steps", "insufficient_data"}
+    assert set(schema["schema"]["required"]) == {"title", "summary", "steps", "insufficient_data"}
     assert "thinking" not in body  # always on for this model; effort is the control
     prompt = body["messages"][0]["content"]
     assert "{f1}: Value of test exports to all countries = 50 million USD (2024)" in prompt

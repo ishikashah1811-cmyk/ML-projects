@@ -84,6 +84,7 @@ backend/
     pipeline.py      end to end; default_pipeline() builds it from the environment
     main.py          FastAPI: GET /health, POST /intake, POST /plan
     cli.py           try it from the terminal
+    configure.py     python -m app.configure: writes the LLM settings into .env
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
@@ -98,7 +99,7 @@ frontend/            Next.js page that renders Plan JSON
 ```
 cd backend
 pip install -r requirements.txt
-cp .env.example .env                     # put your Groq key in .env (git-ignored)
+python -m app.configure                  # pick the LLM, paste its key (hidden); writes .env and checks the key
 pytest                                   # all offline
 
 # No LLM key needed:
@@ -127,6 +128,13 @@ npm test                                 # helper tests
 ### Settings
 
 All settings come from `backend/.env` or the shell; the shell wins. See `backend/.env.example`.
+
+`python -m app.configure` sets the LLM lines for you:
+- It creates `.env` from `.env.example` if needed and changes only the LLM lines.
+- It asks for the key without showing it, and never prints it.
+- It then checks that the key works and that the model is offered.
+
+Edit `.env` by hand for everything else.
 
 | Variable | Default | |
 |---|---|---|
@@ -201,6 +209,6 @@ When the Plan schema changes, update `frontend/lib/types.ts` and rerun `python -
 
 ## Known limits
 
-- The Comtrade calls (data and reference files) were built against Comtrade's documented formats and tested with fixtures in the same shape. They have not yet been run against the live API. Run `python -m app.cli --check-data` and `--facts-only` once to confirm.
+- The Comtrade calls (data and reference files) are tested offline with fixtures in Comtrade's format. They have also been run once against the live API (`--check-data` and `--facts-only`).
 - Product search matches words in Comtrade's official descriptions, so trade names that do not appear there (such as "Alphonso") rely on the reader or the user naming the product in plain words.
 - Small numbers written as words ("get three quotes") pass the verifier on purpose, because they are usually instructions. The prompt forbids stating data that way; the evals (step 8) should measure how often that rule is broken.

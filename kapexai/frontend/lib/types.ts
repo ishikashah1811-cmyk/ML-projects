@@ -50,3 +50,51 @@ export interface Plan {
   insufficient_data: string[];
   disclaimers: string[];
 }
+
+// Mirrors backend/app/intake.py and planner.Answers: what POST /intake returns, and the
+// answers both endpoints accept.
+
+export type QuestionId = "product" | "product_query" | "market" | "home";
+
+export interface Answers {
+  direction?: "export" | "import";
+  product?: string;
+  product_query?: string;
+  market?: string;
+  home?: string;
+}
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export interface Question {
+  id: QuestionId;
+  kind: "choice" | "text";
+  text: string;
+  required: boolean;
+  options: Option[];
+  default: string | null;
+}
+
+export interface Choice {
+  key: string;
+  name: string;
+}
+
+export interface Understood {
+  direction: "export" | "import";
+  home: Choice | null;
+  home_assumed: boolean;
+  product: Choice | null;
+  counterpart: Choice | null;
+}
+
+export interface Intake {
+  query: string;
+  status: "ready" | "needs_input" | "out_of_scope";
+  message: string | null;
+  understood: Understood | null;
+  questions: Question[];
+}

@@ -81,8 +81,8 @@ backend/
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
-  components/        Planner (form + states), PlanView, StepPath, FactText
-  lib/               types.ts (mirrors schemas.py), plan.ts (pure helpers), api.ts
+  components/        Planner (form + flow), Questions, PlanView, StepPath, FactText
+  lib/               types.ts (mirrors the backend), plan.ts and intake.ts (pure helpers), api.ts
   mocks/             sample-plan.json (made-up numbers, labelled as such)
   tests/             node --test
 ```
@@ -166,13 +166,21 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 3. Planner + one generator (action path) using only fetched facts (done)
 4. Verifier (done)
 5. Frontend renders Plan JSON (done)
-6. Guardrail + questionnaire (backend done; the frontend does not ask the questions yet)
+6. Guardrail + questionnaire (done)
 7. More frameworks and fetchers
 8. Evals (30-50 question golden set)
 
 ## Frontend
 
-The page sends the query to `POST /plan` and renders the Plan it gets back:
+"Make my plan" first sends the query to `POST /intake`:
+
+- Out of scope: the reason is shown, and nothing else happens.
+- Questions: a "A few details first" panel shows what was understood and asks them:
+  - radio buttons for product choices from the official list
+  - dropdowns for countries
+  - a text box when the product has to be described again
+- Answers go back to `/intake`, which may ask a follow-up, for example after the product is described again.
+- Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 
 - Steps are grouped into stages by their dependencies. Steps in the same stage can run in parallel.
 - Each `{fact_id}` placeholder becomes the fact's value, unit and period, in the same format as `Fact.display()`. It links to a numbered source list with the source name, URL and retrieval date.

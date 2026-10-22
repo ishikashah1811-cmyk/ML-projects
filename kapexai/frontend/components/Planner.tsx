@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { PlanError, requestPlan } from "@/lib/api";
-import type { Plan } from "@/lib/types";
+import { PlanError, requestIntake, requestPlan } from "@/lib/api";
+import { type Values, mergeAnswers } from "@/lib/intake";
+import type { Answers, Intake, Plan } from "@/lib/types";
 import sample from "@/mocks/sample-plan.json";
 import { PlanView } from "./PlanView";
+import { Questions } from "./Questions";
 
 const SAMPLE_PLAN = sample as Plan;
 
@@ -17,7 +19,9 @@ const EXAMPLES = [
 
 type State =
   | { status: "idle" }
-  | { status: "loading" }
+  | { status: "reading" }
+  | { status: "asking"; intake: Intake; answers: Answers; round: number }
+  | { status: "planning" }
   | { status: "error"; message: string }
   | { status: "done"; plan: Plan; sample: boolean };
 
@@ -25,26 +29,49 @@ export function Planner() {
   const [query, setQuery] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
   const controller = useRef<AbortController | null>(null);
+  const round = useRef(0);
+  const busy = state.status === "reading" || state.status === "planning";
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  async function submit() {
-    const text = query.trim();
-    if (text.length < 3) {
-      setState({ status: "error", message: "Please describe your idea in a few more words." });
-      return;
-    }
+  /** Ask /intake what it understood. Show its questions, or go straight to /plan if there are none. */
+  async function advance(text: string, answers: Answers) {
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
-    setState({ status: "loading" });
+    setState({ status: "reading" });
     try {
-      setState({ status: "done", plan: await requestPlan(text, current.signal), sample: false });
+      const intake = await requestIntake(text, answers, current.signal);
+      if (intake.status === "out_of_scope") {
+        setState({ status: "error", message: intake.message ?? "KapexAI can't help with this request." });
+        return;
+      }
+      if (intake.questions.length > 0) {
+        round.current += 1;
+        setState({ status: "asking", intake, answers, round: round.current });
+        return;
+      }
+      setState({ status: "planning" });
+      setState({ status: "done", plan: await requestPlan(text, answers, current.signal), sample: false });
     } catch (error) {
       if (current.signal.aborted) return;
       const message = error instanceof PlanError ? error.message : "Something went wrong. Please try again.";
       setState({ status: "error", message });
     }
+  }
+
+  function start() {
+    const text = query.trim();
+    if (text.length < 3) {
+      setState({ status: "error", message: "Please describe your idea in a few more words." });
+      return;
+    }
+    advance(text, {});
+  }
+
+  function answer(values: Values) {
+    if (state.status !== "asking") return;
+    advance(state.intake.query, mergeAnswers(state.answers, values));
   }
 
   function cancel() {
@@ -66,7 +93,7 @@ export function Planner() {
         className="ask"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          start();
         }}
       >
         <label htmlFor="query">Describe your idea</label>
@@ -78,7 +105,7 @@ export function Planner() {
           placeholder="e.g. I want to export Alphonso mangoes from India to Dubai"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
           }}
         />
         <div className="ask-row">
@@ -89,7 +116,7 @@ export function Planner() {
               </button>
             ))}
           </div>
-          <button type="submit" className="primary" disabled={state.status === "loading"}>
+          <button type="submit" className="primary" disabled={busy}>
             Make my plan
           </button>
         </div>
@@ -107,7 +134,14 @@ export function Planner() {
       </p>
 
       <div aria-live="polite">
-        {state.status === "loading" && <Waiting onCancel={cancel} />}
+        {state.status === "reading" && <Waiting message="Reading your idea…" onCancel={cancel} />}
+        {state.status === "planning" && (
+          <Waiting
+            message="Fetching sourced trade data and writing your plan…"
+            note="This can take a minute."
+            onCancel={cancel}
+          />
+        )}
         {state.status === "error" && (
           <p role="alert" className="error">
             {state.message}
@@ -115,12 +149,22 @@ export function Planner() {
         )}
       </div>
 
+      {state.status === "asking" && (
+        <Questions
+          key={state.round}
+          intake={state.intake}
+          answers={state.answers}
+          busy={busy}
+          onSubmit={answer}
+        />
+      )}
+
       {state.status === "done" && <PlanView plan={state.plan} sample={state.sample} />}
     </main>
   );
 }
 
-function Waiting({ onCancel }: { onCancel: () => void }) {
+function Waiting({ message, note, onCancel }: { message: string; note?: string; onCancel: () => void }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -132,9 +176,9 @@ function Waiting({ onCancel }: { onCancel: () => void }) {
       <span className="spinner" aria-hidden="true" />
       <div>
         <p>
-          Fetching sourced trade data and writing your plan… <span aria-hidden="true">{seconds}s</span>
+          {message} <span aria-hidden="true">{seconds}s</span>
         </p>
-        <p className="muted">This can take a minute.</p>
+        {note && <p className="muted">{note}</p>}
       </div>
       <button type="button" className="link" onClick={onCancel}>
         Cancel

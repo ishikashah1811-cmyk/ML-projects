@@ -107,6 +107,8 @@ test("day gives the UTC date", () => {
 
 test("errorMessage", () => {
   assert.match(errorMessage(422, [{ msg: "too short" }]), /few more words/);
+  assert.equal(errorMessage(422, "unknown country 'ATL'"), "unknown country 'ATL'");
+  assert.equal(errorMessage(400, "We plan businesses."), "We plan businesses.");
   assert.equal(errorMessage(503, "The plan generator is unavailable right now."),
                "The plan generator is unavailable right now.");
   assert.match(errorMessage(500, undefined), /error 500/);

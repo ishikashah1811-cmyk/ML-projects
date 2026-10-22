@@ -1,23 +1,23 @@
-import type { Plan } from "./types";
+import type { Answers, Intake, Plan } from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
 export class PlanError extends Error {}
 
-/** What to tell the user for a failed POST /plan. `detail` is FastAPI's error body field. */
+/** What to tell the user for a failed request. `detail` is FastAPI's error body field. */
 export function errorMessage(status: number, detail: unknown): string {
-  if (status === 422) return "Please describe your idea in a few more words.";
   if (typeof detail === "string" && detail.trim()) return detail;
+  if (status === 422) return "Please describe your idea in a few more words.";
   return `Something went wrong on the server (error ${status}). Please try again.`;
 }
 
-export async function requestPlan(query: string, signal?: AbortSignal): Promise<Plan> {
+async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}/plan`, {
+    response = await fetch(`${API_BASE}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
+      body: JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -25,7 +25,7 @@ export async function requestPlan(query: string, signal?: AbortSignal): Promise<
     throw new PlanError(`Could not reach the KapexAI server at ${API_BASE}. Is the backend running?`);
   }
 
-  if (response.ok) return (await response.json()) as Plan;
+  if (response.ok) return (await response.json()) as T;
   let detail: unknown;
   try {
     detail = (await response.json())?.detail;
@@ -33,4 +33,13 @@ export async function requestPlan(query: string, signal?: AbortSignal): Promise<
     detail = undefined;
   }
   throw new PlanError(errorMessage(response.status, detail));
+}
+
+/** What the backend understood, and what it needs to ask. Fetches no trade data. */
+export function requestIntake(query: string, answers: Answers, signal?: AbortSignal): Promise<Intake> {
+  return post<Intake>("/intake", { query, answers }, signal);
+}
+
+export function requestPlan(query: string, answers: Answers, signal?: AbortSignal): Promise<Plan> {
+  return post<Plan>("/plan", { query, answers }, signal);
 }

@@ -9,6 +9,7 @@ import {
   displayFact,
   exactFact,
   market,
+  normalizePlan,
   percent,
   planKey,
   readySteps,
@@ -218,4 +219,17 @@ test("suggested questions name the target market when there is one", () => {
   const plan = JSON.parse(readFileSync(new URL("../mocks/sample-plan.json", import.meta.url), "utf8")) as Plan;
   assert.ok(suggestedQuestions(plan).includes("How does United Arab Emirates compare with the other markets?"));
   assert.equal(suggestedQuestions(planWith([fact("f1", 5)])).length, 3);
+});
+
+test("normalizePlan fills what an older backend leaves out", () => {
+  const old = {
+    query: "q", title: "t", frameworks: [], insufficient_data: [], disclaimers: [],
+    steps: [{ id: "s1", title: "Do it", kind: "research", description: "d", depends_on: [], fact_ids: [] }],
+    facts: { f1: { ...fact("f1", 5), tags: undefined } },
+  } as unknown as Plan;
+  const plan = normalizePlan(old);
+  assert.equal(plan.summary, "");
+  assert.deepEqual([plan.steps[0].first_action, plan.steps[0].done_when, plan.steps[0].needs], ["", "", []]);
+  assert.deepEqual(plan.facts.f1.tags, {});
+  assert.equal(market(plan), null);
 });

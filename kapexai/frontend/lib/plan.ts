@@ -82,6 +82,29 @@ export function stages(steps: Step[]): Step[][] {
   return out.filter(Boolean);
 }
 
+/**
+ * Fills fields an older backend leaves out (summary, step details, fact tags), so a backend
+ * that was not restarted after an update can never break the page.
+ */
+export function normalizePlan(plan: Plan): Plan {
+  return {
+    ...plan,
+    summary: plan.summary ?? "",
+    frameworks: plan.frameworks ?? [],
+    insufficient_data: plan.insufficient_data ?? [],
+    disclaimers: plan.disclaimers ?? [],
+    steps: plan.steps.map((s) => ({
+      ...s,
+      depends_on: s.depends_on ?? [],
+      first_action: s.first_action ?? "",
+      done_when: s.done_when ?? "",
+      needs: s.needs ?? [],
+      fact_ids: s.fact_ids ?? [],
+    })),
+    facts: Object.fromEntries(Object.entries(plan.facts ?? {}).map(([id, f]) => [id, { ...f, tags: f.tags ?? {} }])),
+  };
+}
+
 // ---------- market chart ----------
 
 /** The partner tag for totals; backend/app/fetchers/comtrade.py ALL. */

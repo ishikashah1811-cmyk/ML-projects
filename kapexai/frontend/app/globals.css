@@ -1483,3 +1483,7 @@ button {
     transition: none !important;
   }
 }
+
+.results {
+  scroll-margin-top: 16px;
+}

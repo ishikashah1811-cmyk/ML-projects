@@ -4,14 +4,15 @@ import { useEffect, useRef, useState } from "react";
 
 import { PlanError, requestIntake, requestPlan } from "@/lib/api";
 import { type Values, mergeAnswers } from "@/lib/intake";
-import { planKey } from "@/lib/plan";
+import { normalizePlan, planKey } from "@/lib/plan";
 import type { Answers, Intake, Plan } from "@/lib/types";
 import sample from "@/mocks/sample-plan.json";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
 import { type PlanContext, PlanView } from "./PlanView";
 import { Questions } from "./Questions";
 
-const SAMPLE_PLAN = sample as Plan;
+const SAMPLE_PLAN = normalizePlan(sample as Plan);
 
 const EXAMPLES = [
   "Export Alphonso mangoes from India to Dubai",
@@ -34,9 +35,19 @@ export function Planner() {
   const round = useRef(0);
   const status = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   const busy = state.status === "reading" || state.status === "planning";
 
   useEffect(() => () => controller.current?.abort(), []);
+
+  // Bring what just happened into view: questions and plans appear below the fold on a laptop.
+  useEffect(() => {
+    if (state.status === "asking" || state.status === "done") {
+      results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (state.status !== "idle") {
+      status.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [state.status]);
 
   /** Ask /intake what it understood. Show its questions, or go straight to /plan if there are none. */
   async function advance(text: string, answers: Answers) {
@@ -56,7 +67,7 @@ export function Planner() {
         return;
       }
       setState({ status: "planning" });
-      const plan = await requestPlan(text, answers, current.signal);
+      const plan = normalizePlan(await requestPlan(text, answers, current.signal));
       const context = { query: text, answers, understood: intake.understood };
       setState({ status: "done", plan, sample: false, context });
     } catch (error) {
@@ -83,7 +94,6 @@ export function Planner() {
   function replan(answers: Answers) {
     if (state.status !== "done" || !state.context) return;
     advance(state.context.query, answers);
-    status.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   function cancel() {
@@ -181,25 +191,31 @@ export function Planner() {
         )}
       </div>
 
-      {state.status === "asking" && (
-        <Questions
-          key={state.round}
-          intake={state.intake}
-          answers={state.answers}
-          busy={busy}
-          onSubmit={answer}
-        />
-      )}
+      <div ref={results} className="results">
+        {state.status === "asking" && (
+          <Questions
+            key={state.round}
+            intake={state.intake}
+            answers={state.answers}
+            busy={busy}
+            onSubmit={answer}
+          />
+        )}
 
-      {state.status === "done" && (
-        <PlanView
-          key={planKey(state.plan)}
-          plan={state.plan}
-          sample={state.sample}
-          context={state.context}
-          onReplan={replan}
-        />
-      )}
+        {state.status === "done" && (
+          <ErrorBoundary
+            key={planKey(state.plan)}
+            fallback={(error) => (
+              <p role="alert" className="error">
+                We got your plan but could not show it ({error.message}). If you just updated KapexAI,
+                restart the backend window, then make the plan again.
+              </p>
+            )}
+          >
+            <PlanView plan={state.plan} sample={state.sample} context={state.context} onReplan={replan} />
+          </ErrorBoundary>
+        )}
+      </div>
     </main>
   );
 }

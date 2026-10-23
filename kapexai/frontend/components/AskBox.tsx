@@ -50,7 +50,7 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
   }
 
   return (
-    <section className="section ask-box" aria-labelledby="ask-title">
+    <section id="ask" className="section ask-box" aria-labelledby="ask-title">
       <h3 id="ask-title">Ask about your plan</h3>
       <p className="muted">Answers follow the same rule as the plan: every number comes from a source above.</p>
 
@@ -106,8 +106,10 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
           placeholder="e.g. Do I need a cold store at the port?"
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" className="primary" disabled={busy || text.trim().length < 3}>
-          Ask
+        <button type="submit" className="send" aria-label="Ask" disabled={busy || text.trim().length < 3}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h13M12 5l7 7-7 7" />
+          </svg>
         </button>
       </form>
     </section>

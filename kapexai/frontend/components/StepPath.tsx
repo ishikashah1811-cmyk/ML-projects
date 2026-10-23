@@ -22,71 +22,77 @@ interface Props {
   onReset: () => void;
 }
 
+/** The steps as a timeline: tick the circle to mark a step done, open a step to see how. */
 export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const groups = stages(plan.steps);
   const titles = new Map(plan.steps.map((s) => [s.id, s.title]));
   const ready = readySteps(plan.steps, done);
   const next = plan.steps.find((s) => ready.has(s.id));
-  const count = plan.steps.filter((s) => done.has(s.id)).length;
-  const total = plan.steps.length;
+  const allOpen = open.size === plan.steps.length;
   let n = 0;
 
-  return (
-    <section className="section" aria-labelledby="path-title">
-      <h3 id="path-title">Your action path</h3>
+  const toggleOpen = (id: string) =>
+    setOpen((o) => {
+      const copy = new Set(o);
+      if (copy.has(id)) copy.delete(id);
+      else copy.add(id);
+      return copy;
+    });
 
-      <div className="progress-card">
-        <div className="progress-head">
-          <p>
-            <strong>
-              {count} of {total}
-            </strong>{" "}
-            steps done
-          </p>
-          {count > 0 && (
-            <button type="button" className="link" onClick={onReset}>
+  return (
+    <section id="steps" className="section" aria-labelledby="path-title">
+      <div className="section-head">
+        <h3 id="path-title">Your action path</h3>
+        <div className="section-tools">
+          <button
+            type="button"
+            className="text-btn"
+            onClick={() => setOpen(allOpen ? new Set() : new Set(plan.steps.map((s) => s.id)))}
+          >
+            {allOpen ? "Close all" : "Open all"}
+          </button>
+          {done.size > 0 && (
+            <button type="button" className="text-btn" onClick={onReset}>
               Start over
             </button>
           )}
         </div>
-        <div
-          className="progress"
-          role="progressbar"
-          aria-label="Steps done"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={count}
-        >
-          <span style={{ width: `${(count / total) * 100}%` }} />
-        </div>
-        {next ? (
-          <p className="next-up">
-            <span className="next-label">Next up</span>{" "}
-            <a href={`#step-${next.id}`}>{next.title}</a>
-            {next.first_action && (
-              <>
-                : <FactText text={next.first_action} facts={plan.facts} numbers={numbers} />
-              </>
-            )}
-          </p>
-        ) : (
-          <p className="next-up">All done. Time to ship your first order.</p>
-        )}
       </div>
 
-      <ol className="stages">
+      <p className="next-up">
+        {next ? (
+          <>
+            <span className="next-label">Next up</span>{" "}
+            <a href={`#step-${next.id}`} onClick={() => setOpen((o) => new Set(o).add(next.id))}>
+              {next.title}
+            </a>
+            {next.first_action && (
+              <span className="muted">
+                {" · "}
+                <FactText text={next.first_action} facts={plan.facts} numbers={numbers} />
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="next-label done-label">All done</span> Time to ship your first order.
+          </>
+        )}
+      </p>
+
+      <ol className="timeline">
         {groups.map((group, i) => (
           <li key={i} className="stage">
             <p className="stage-label">
-              <span className="stage-dot" aria-hidden="true">{i + 1}</span>
               Stage {i + 1}
-              {group.length > 1 && <span className="muted"> · these can run in parallel</span>}
+              {group.length > 1 && <span> · these can run side by side</span>}
             </p>
             <ol className="stage-steps">
               {group.map((step) => {
                 n += 1;
                 return (
-                  <StepCard
+                  <StepRow
                     key={step.id}
                     step={step}
                     n={n}
@@ -94,8 +100,10 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
                     numbers={numbers}
                     done={done.has(step.id)}
                     ready={ready.has(step.id)}
+                    open={open.has(step.id)}
                     after={step.depends_on.map((id) => titles.get(id) ?? id)}
                     onToggle={() => onToggle(step.id)}
+                    onOpen={() => toggleOpen(step.id)}
                   />
                 );
               })}
@@ -107,81 +115,87 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
   );
 }
 
-interface CardProps {
+interface RowProps {
   step: Step;
   n: number;
   plan: Plan;
   numbers: Map<string, number>;
   done: boolean;
   ready: boolean;
+  open: boolean;
   after: string[];
   onToggle: () => void;
+  onOpen: () => void;
 }
 
-function StepCard({ step, n, plan, numbers, done, ready, after, onToggle }: CardProps) {
-  const [open, setOpen] = useState(false);
+function StepRow({ step, n, plan, numbers, done, ready, open, after, onToggle, onOpen }: RowProps) {
   const details = Boolean(step.first_action || step.done_when || step.needs.length);
-  const classes = ["step", `kind-${step.kind}`, done && "is-done", ready && "is-ready"].filter(Boolean);
+  const classes = ["step", done && "is-done", ready && "is-ready", open && "is-open"].filter(Boolean);
 
   return (
     <li id={`step-${step.id}`} className={classes.join(" ")}>
-      <div className="step-head">
-        <label className="check">
-          <input type="checkbox" checked={done} onChange={onToggle} />
-          <span>Step {n}</span>
-        </label>
-        {ready && <span className="badge">Start here</span>}
-        <span className="kind">{KIND_LABEL[step.kind]}</span>
-      </div>
-      <h4>{step.title}</h4>
-      <p>
-        <FactText text={step.description} facts={plan.facts} numbers={numbers} />
-      </p>
-      {details && (
-        <>
-          <button
-            type="button"
-            className="more"
-            aria-expanded={open}
-            aria-controls={`details-${step.id}`}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? "Hide details" : "How to do it"}
-          </button>
-          {open && (
-            <div id={`details-${step.id}`} className="details">
-              {step.first_action && (
+      <label className="node" title={done ? "Mark as not done" : "Mark as done"}>
+        <input type="checkbox" checked={done} onChange={onToggle} aria-label={`Done: ${step.title}`} />
+        <span aria-hidden="true">{done ? "✓" : n}</span>
+      </label>
+
+      <div className="step-body">
+        <p className="step-meta">
+          <span className="kind">{KIND_LABEL[step.kind]}</span>
+          {ready && <span className="badge">Start here</span>}
+          {after.length > 0 && <span className="after">after {after.join(", ")}</span>}
+        </p>
+        {details ? (
+          <h4>
+            <button
+              type="button"
+              className="step-toggle"
+              aria-expanded={open}
+              aria-controls={`details-${step.id}`}
+              onClick={onOpen}
+            >
+              {step.title}
+              <span className="chevron" aria-hidden="true" />
+            </button>
+          </h4>
+        ) : (
+          <h4>{step.title}</h4>
+        )}
+        <p className="step-desc">
+          <FactText text={step.description} facts={plan.facts} numbers={numbers} />
+        </p>
+
+        {details && (
+          <div id={`details-${step.id}`} className="details" hidden={!open}>
+            {step.first_action && (
+              <div className="detail">
+                <span className="detail-label">Do this first</span>
                 <p>
-                  <strong>Do this first.</strong>{" "}
                   <FactText text={step.first_action} facts={plan.facts} numbers={numbers} />
                 </p>
-              )}
-              {step.done_when && (
+              </div>
+            )}
+            {step.done_when && (
+              <div className="detail">
+                <span className="detail-label">You&rsquo;re done when</span>
                 <p>
-                  <strong>You&rsquo;re done when</strong>{" "}
-                  <FactText text={lowerFirst(step.done_when)} facts={plan.facts} numbers={numbers} />
+                  <FactText text={step.done_when} facts={plan.facts} numbers={numbers} />
                 </p>
-              )}
-              {step.needs.length > 0 && (
-                <div>
-                  <strong>You&rsquo;ll need</strong>
-                  <ul className="needs">
-                    {step.needs.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
-      {after.length > 0 && <p className="after">After: {after.join(", ")}</p>}
+              </div>
+            )}
+            {step.needs.length > 0 && (
+              <div className="detail">
+                <span className="detail-label">You&rsquo;ll need</span>
+                <ul className="needs">
+                  {step.needs.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </li>
   );
-}
-
-/** "You have your code." reads on after "You're done when": "you have your code." */
-function lowerFirst(text: string): string {
-  return /^(You|Your|The|A|An)\b/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
 }

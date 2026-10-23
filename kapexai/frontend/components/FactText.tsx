@@ -18,15 +18,16 @@ export function FactText({ text, facts, numbers }: Props) {
         const n = numbers.get(id);
         const value = displayFact(fact);
         return (
-          <a
-            key={i}
-            className="fact"
-            href={`#source-${id}`}
-            title={`${fact.label}: ${exactFact(fact)}. Source: ${fact.source_name}`}
-            aria-label={`${value}, source ${n}: ${fact.label}`}
-          >
+          <a key={i} className="fact" href={`#source-${id}`} aria-label={`${value}, source ${n}: ${fact.label}`}>
             {value}
             <sup aria-hidden="true">{n}</sup>
+            <span className="fact-pop" aria-hidden="true">
+              <strong>{exactFact(fact)}</strong>
+              <span>{fact.label}</span>
+              <span className="fact-src">
+                {fact.source_name} · source {n}
+              </span>
+            </span>
           </a>
         );
       })}

@@ -22,46 +22,46 @@ export function MarketChart({ plan, numbers }: { plan: Plan; numbers: Map<string
   const ref = (fact: Fact) => <SourceRef key={fact.id} fact={fact} n={numbers.get(fact.id)} />;
 
   return (
-    <section className="section market" aria-labelledby="market-title">
+    <section id="market" className="section market" aria-labelledby="market-title">
       <h3 id="market-title">The market in numbers</h3>
 
-      <div className="tiles">
+      <dl className="stats">
         {total && (
-          <div className="tile">
-            <p className="tile-label">
+          <div className="stat">
+            <dt>
               {reporter}&rsquo;s {flows} to all countries, {period}
-            </p>
-            <p className="tile-value">
-              {shortNumber(total.value)} {total.unit} {ref(total)}
-            </p>
+            </dt>
+            <dd className="stat-value">
+              {shortNumber(total.value)} <span className="stat-unit">{total.unit}</span> {ref(total)}
+            </dd>
             {change !== undefined && previous && (
-              <p className="tile-note">
+              <dd className={change >= 0 ? "stat-note up" : "stat-note down"}>
                 <span aria-hidden="true">{change >= 0 ? "▲" : "▼"}</span> {percent(Math.abs(change))}{" "}
                 {change >= 0 ? "up" : "down"} from {previous.data_period} {ref(previous)}
-              </p>
+              </dd>
             )}
           </div>
         )}
         {focus && share !== undefined && (
-          <div className="tile">
-            <p className="tile-label">
+          <div className="stat">
+            <dt>
               Share {exports ? "sold to" : "bought from"} {focus.partner}
-            </p>
-            <p className="tile-value">{percent(share)}</p>
-            <p className="tile-note">
+            </dt>
+            <dd className="stat-value">{percent(share)}</dd>
+            <dd className="stat-note">
               of the total, from {ref(focus.fact)} and {total && ref(total)}
-            </p>
+            </dd>
           </div>
         )}
         {weight && (
-          <div className="tile">
-            <p className="tile-label">Weight shipped, {period}</p>
-            <p className="tile-value">
-              {shortNumber(weight.value)} {weight.unit} {ref(weight)}
-            </p>
+          <div className="stat">
+            <dt>Weight shipped, {period}</dt>
+            <dd className="stat-value">
+              {shortNumber(weight.value)} <span className="stat-unit">{weight.unit}</span> {ref(weight)}
+            </dd>
           </div>
         )}
-      </div>
+      </dl>
 
       {bars.length > 0 && (
         <figure className="chart">
@@ -92,7 +92,7 @@ export function MarketChart({ plan, numbers }: { plan: Plan; numbers: Map<string
             </table>
           ) : (
             <ol className="bars">
-              {bars.map((b) => (
+              {bars.map((b, i) => (
                 <li key={b.fact.id} className={b.focus ? "bar-row is-focus" : "bar-row"}>
                   <span className="bar-label">
                     {b.partner}
@@ -103,7 +103,10 @@ export function MarketChart({ plan, numbers }: { plan: Plan; numbers: Map<string
                     href={`#source-${b.fact.id}`}
                     aria-label={`${b.partner}: ${exactFact(b.fact)}, source ${numbers.get(b.fact.id)}`}
                   >
-                    <span className="bar" style={{ width: `${max > 0 ? (b.fact.value / max) * 72 : 0}%` }} />
+                    <span
+                      className="bar"
+                      style={{ width: `${max > 0 ? (b.fact.value / max) * 72 : 0}%`, animationDelay: `${i * 70}ms` }}
+                    />
                     <span className="bar-value">
                       {shortNumber(b.fact.value)} {b.fact.unit}
                     </span>

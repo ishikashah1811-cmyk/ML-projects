@@ -7,6 +7,7 @@ import { type Values, mergeAnswers } from "@/lib/intake";
 import { planKey } from "@/lib/plan";
 import type { Answers, Intake, Plan } from "@/lib/types";
 import sample from "@/mocks/sample-plan.json";
+import { Logo } from "./Logo";
 import { type PlanContext, PlanView } from "./PlanView";
 import { Questions } from "./Questions";
 
@@ -32,6 +33,7 @@ export function Planner() {
   const controller = useRef<AbortController | null>(null);
   const round = useRef(0);
   const status = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const busy = state.status === "reading" || state.status === "planning";
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -91,46 +93,66 @@ export function Planner() {
 
   return (
     <main className="page">
-      <header className="hero">
-        <p className="brand">KapexAI</p>
-        <h1>Turn a trade idea into a step-by-step plan</h1>
+      <header className="site-head">
+        <Logo />
+        <span className="brand">KapexAI</span>
+      </header>
+
+      <section className="hero">
+        <h1>
+          Turn a trade idea into a <span className="grad">step-by-step plan</span>
+        </h1>
         <p className="lede">
           Every number in your plan comes from a named source. Where we cannot find reliable data, we say so.
         </p>
-      </header>
+      </section>
 
       <form
-        className="ask"
+        className="composer"
         onSubmit={(e) => {
           e.preventDefault();
           start();
         }}
       >
-        <label htmlFor="query">Describe your idea</label>
+        <label htmlFor="query" className="visually-hidden">
+          Describe your idea
+        </label>
         <textarea
           id="query"
+          ref={input}
           rows={3}
           maxLength={2000}
           value={query}
-          placeholder="e.g. I want to export Alphonso mangoes from India to Dubai"
+          placeholder="Describe your idea, e.g. I want to export Alphonso mangoes from India to Dubai"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
           }}
         />
-        <div className="ask-row">
-          <div className="examples">
-            {EXAMPLES.map((example) => (
-              <button key={example} type="button" className="chip" onClick={() => setQuery(example)}>
-                {example}
-              </button>
-            ))}
-          </div>
+        <div className="composer-bar">
+          <span className="hint">Ctrl + Enter to send</span>
           <button type="submit" className="primary" disabled={busy}>
-            Make my plan
+            Make my plan <span aria-hidden="true">→</span>
           </button>
         </div>
       </form>
+
+      <div className="examples" aria-label="Examples">
+        <span className="muted">Try</span>
+        {EXAMPLES.map((example) => (
+          <button
+            key={example}
+            type="button"
+            className="chip"
+            onClick={() => {
+              setQuery(example);
+              input.current?.focus();
+            }}
+          >
+            {example}
+          </button>
+        ))}
+      </div>
 
       <p className="muted sample-link">
         Just looking?{" "}

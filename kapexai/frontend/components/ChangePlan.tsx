@@ -15,35 +15,28 @@ interface Props {
   onSubmit: (answers: Answers) => void;
 }
 
-/** What the plan is for, and a form to change it and plan again. */
+/** What the plan is for, in one line, and a form to change it and plan again. */
 export function ChangePlan({ understood: u, answers, onSubmit }: Props) {
   const [open, setOpen] = useState(false);
   const exports = u.direction === "export";
-  const rows: [string, string][] = [
-    ["Direction", exports ? "Export" : "Import"],
-    ["Product", u.product ? `${u.product.name} (HS ${u.product.key})` : "Not matched"],
-    ["Your country", u.home ? u.home.name : "Not known"],
-    [exports ? "Selling to" : "Buying from", u.counterpart ? u.counterpart.name : "Not chosen"],
-  ];
+  const product = u.product ? `${u.product.name} (HS ${u.product.key})` : "your product";
+  const home = u.home?.name ?? "your country";
+  const other = u.counterpart?.name ?? "any market";
 
   return (
-    <section className="change" aria-labelledby="change-title">
-      <div className="change-head">
-        <h3 id="change-title">This plan is for</h3>
+    <section className="change" aria-label="What this plan is for">
+      <p className="for-line">
+        {exports ? "Exporting" : "Importing"} <strong>{product}</strong> {exports ? "from" : "into"}{" "}
+        <strong>{home}</strong> {exports ? "to" : "from"} <strong>{other}</strong>
         {!open && (
-          <button type="button" className="more" aria-expanded={false} onClick={() => setOpen(true)}>
-            Change
-          </button>
+          <>
+            {" "}
+            <button type="button" className="text-btn" aria-expanded={false} onClick={() => setOpen(true)}>
+              Change
+            </button>
+          </>
         )}
-      </div>
-      <dl className="for-list">
-        {rows.map(([term, value]) => (
-          <div key={term}>
-            <dt>{term}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      </p>
       {open && (
         <ChangeForm
           understood={u}

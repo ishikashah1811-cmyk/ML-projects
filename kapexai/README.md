@@ -101,7 +101,7 @@ backend/
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
   components/        Planner (form + flow), Questions, PlanView, MarketChart, StepPath, ChangePlan,
-                     AskBox, FactText
+                     AskBox, FactText, Logo
   lib/               types.ts (mirrors the backend), plan.ts and intake.ts (pure helpers), api.ts
   mocks/             sample-plan.json (made-up numbers, labelled as such)
   tests/             node --test
@@ -208,6 +208,8 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 
 ## Frontend
 
+The look is dark, with one palette: Medium Slate Blue `#6666ff`, Periwinkle `#b8baff`, Columbia Blue `#c9e8ff`, Rich Black `#0c0c16` and Celadon `#b9f0d7` (tokens at the top of `app/globals.css`). Sections sit on the page rather than in boxes; the steps are a timeline, and a sticky bar holds the section tabs and a progress ring. Animations are off when the system asks for reduced motion.
+
 "Make my plan" first sends the query to `POST /intake`:
 
 - Out of scope: the reason is shown, and nothing else happens.
@@ -221,7 +223,8 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 - **This plan is for** shows the direction, product, home country and market. **Change** edits them (the product in your own words, the countries from Comtrade's lists) and makes a new plan.
 - The **summary** comes first.
 - **The market in numbers**: tiles for the total, the change from the previous year and the target market's share (computed from two sourced facts, both cited), and a bar chart of partner countries with the target highlighted. Hover or focus a bar for the exact figure; "Show as table" gives the same data as a table.
-- **Your action path**: tick steps off. A progress bar, "Next up" and a "Start here" badge show what can start now. Ticks are saved in this browser only. Each step opens ("How to do it") to show what to do first, when it is done and what you need.
+- **Your action path**: a timeline. Click a step's circle to mark it done; the ring in the sticky bar, "Next up" and a "Start here" badge show what can start now. Ticks are saved in this browser only. Click a step's title (or "Open all") to see what to do first, when it is done and what you need.
+- Hovering a number shows its exact value, what it measures and its source.
 - Steps are grouped into stages by their dependencies. Steps in the same stage can run in parallel.
 - **Ask about your plan**: suggested questions, or your own. Answers link their numbers to the sources like the plan does.
 - Each `{fact_id}` placeholder becomes the fact's value, unit and period, shortened for reading ("27 million USD (2025)", the same as `Fact.display()`). Hovering shows the exact figure. It links to a numbered source list with the exact figure (`Fact.exact()`), the source name, URL and retrieval date.

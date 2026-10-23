@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { day, exactFact, planKey, sourceNumbers } from "@/lib/plan";
+import { day, exactFact, market, planKey, sourceNumbers } from "@/lib/plan";
 import type { Answers, Plan, Understood } from "@/lib/types";
 import { AskBox } from "./AskBox";
 import { ChangePlan } from "./ChangePlan";
@@ -48,6 +48,7 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
   const facts = Object.values(plan.facts);
   const storageKey = `kapexai:done:${planKey(plan)}`;
   const [done, setDone] = useState<Set<string>>(() => loadDone(storageKey));
+  const count = plan.steps.filter((s) => done.has(s.id)).length;
 
   function update(next: Set<string>) {
     setDone(next);
@@ -61,6 +62,15 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
     update(next);
   }
 
+  const sections: Section[] = [
+    { id: "overview", label: "Overview" },
+    ...(market(plan) ? [{ id: "market", label: "Market" }] : []),
+    { id: "steps", label: "Steps" },
+    ...(plan.frameworks.length ? [{ id: "analysis", label: "Analysis" }] : []),
+    ...(context ? [{ id: "ask", label: "Ask" }] : []),
+    ...(facts.length ? [{ id: "sources", label: "Sources" }] : []),
+  ];
+
   return (
     <article className="plan">
       {sample && (
@@ -68,51 +78,53 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
           Sample plan with made-up numbers, to preview the layout. Not real trade data.
         </p>
       )}
-      <header className="plan-head">
+      <header className="plan-head" id="overview">
         <p className="eyebrow">Your plan</p>
         <h2>{plan.title}</h2>
-        <p className="muted">You asked: “{plan.query}”</p>
+        <p className="asked">You asked: “{plan.query}”</p>
+        {context?.understood && (
+          <ChangePlan understood={context.understood} answers={context.answers} onSubmit={onReplan} />
+        )}
+        {plan.summary && (
+          <p className="summary">
+            <FactText text={plan.summary} facts={plan.facts} numbers={numbers} />
+          </p>
+        )}
       </header>
 
-      {context?.understood && (
-        <ChangePlan understood={context.understood} answers={context.answers} onSubmit={onReplan} />
-      )}
-
-      {plan.summary && (
-        <p className="summary">
-          <FactText text={plan.summary} facts={plan.facts} numbers={numbers} />
-        </p>
-      )}
+      <PlanNav sections={sections} done={count} total={plan.steps.length} />
 
       <MarketChart plan={plan} numbers={numbers} />
 
       <StepPath plan={plan} numbers={numbers} done={done} onToggle={toggle} onReset={() => update(new Set())} />
 
-      {context && <AskBox plan={plan} numbers={numbers} />}
-
-      {plan.frameworks.map((fw) => (
-        <section key={fw.framework} className="section">
-          <h3>{fw.title}</h3>
-          <div className="framework">
-            {fw.groups.map((group) => (
-              <div key={group.heading} className="group">
-                <h4>{group.heading}</h4>
-                <ul>
-                  {group.claims.map((claim, i) => (
-                    <li key={i}>
-                      <FactText text={claim.text} facts={plan.facts} numbers={numbers} />
-                    </li>
-                  ))}
-                </ul>
+      {plan.frameworks.length > 0 && (
+        <section id="analysis" className="section">
+          {plan.frameworks.map((fw) => (
+            <div key={fw.framework} className="framework-block">
+              <h3>{fw.title}</h3>
+              <div className="framework">
+                {fw.groups.map((group) => (
+                  <div key={group.heading} className="group">
+                    <h4>{group.heading}</h4>
+                    <ul>
+                      {group.claims.map((claim, i) => (
+                        <li key={i}>
+                          <FactText text={claim.text} facts={plan.facts} numbers={numbers} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </section>
-      ))}
+      )}
 
       {plan.insufficient_data.length > 0 && (
-        <section className="section gaps">
-          <h3>We could not find reliable data for</h3>
+        <section className="section gaps" aria-labelledby="gaps-title">
+          <h3 id="gaps-title">We could not find reliable data for</h3>
           <p className="muted">Check these yourself before you commit money.</p>
           <ul>
             {plan.insufficient_data.map((item) => (
@@ -122,8 +134,10 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
         </section>
       )}
 
+      {context && <AskBox plan={plan} numbers={numbers} />}
+
       {facts.length > 0 && (
-        <section className="section" aria-labelledby="sources-title">
+        <section id="sources" className="section" aria-labelledby="sources-title">
           <h3 id="sources-title">Sources</h3>
           <ol className="sources">
             {facts.map((fact) => (
@@ -151,5 +165,67 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
         ))}
       </footer>
     </article>
+  );
+}
+
+interface Section {
+  id: string;
+  label: string;
+}
+
+/** Sticky bar: jump between sections (the one on screen is highlighted) and see progress. */
+function PlanNav({ sections, done, total }: { sections: Section[]; done: number; total: number }) {
+  const [active, setActive] = useState(sections[0].id);
+  const ids = sections.map((s) => s.id).join(" ");
+
+  useEffect(() => {
+    const visible = new Map<string, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) visible.set(e.target.id, e.boundingClientRect.top);
+          else visible.delete(e.target.id);
+        }
+        const top = [...visible.entries()].sort((a, b) => a[1] - b[1])[0];
+        if (top) setActive(top[0]);
+      },
+      { rootMargin: "-20% 0px -55% 0px" },
+    );
+    for (const id of ids.split(" ")) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [ids]);
+
+  const share = total ? done / total : 0;
+  return (
+    <nav className="plan-nav" aria-label="Plan sections">
+      <ul>
+        {sections.map((s) => (
+          <li key={s.id}>
+            <a href={`#${s.id}`} aria-current={active === s.id ? "location" : undefined}>
+              {s.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <a className="ring" href="#steps" aria-label={`${done} of ${total} steps done`}>
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r="15" className="ring-track" />
+          <circle
+            cx="18"
+            cy="18"
+            r="15"
+            className="ring-fill"
+            strokeDasharray={`${share * 94.25} 94.25`}
+            transform="rotate(-90 18 18)"
+          />
+        </svg>
+        <span>
+          {done}/{total}
+        </span>
+      </a>
+    </nav>
   );
 }

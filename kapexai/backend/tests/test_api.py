@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.llm import LLMError
+from app.llm import LLMError, RateLimitError
 from app.main import app, get_pipeline
 from app.reference import ReferenceUnavailable
 from tests.fakes import FakeReader, StaticReference, good_draft, pipeline
@@ -137,3 +137,26 @@ def test_countries_come_from_the_official_lists(client):
 def test_countries_unavailable_is_503(client):
     use(good_draft(), reference=StaticReference(error=ReferenceUnavailable("down")))
     assert client.get("/countries").status_code == 503
+
+
+def test_usage_limit_says_when_to_try_again(client):
+    use(RateLimitError("tokens per day", retry_after=452.4))
+    response = client.post("/plan", json={"query": "export mangoes to United Arab Emirates"})
+    assert response.status_code == 429
+    assert response.json()["detail"] == (
+        "The AI service's usage limit is used up for now. Try again in about 8 minutes.")
+
+
+@pytest.mark.parametrize("origin", ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"])
+def test_website_on_any_local_port_is_allowed(client, origin):
+    use(good_draft())
+    response = client.options("/plan", headers={"Origin": origin, "Access-Control-Request-Method": "POST",
+                                                "Access-Control-Request-Headers": "content-type"})
+    assert response.headers.get("access-control-allow-origin") == origin
+
+
+def test_other_sites_are_not_allowed(client):
+    use(good_draft())
+    response = client.options("/plan", headers={"Origin": "https://evil.example",
+                                                "Access-Control-Request-Method": "POST"})
+    assert "access-control-allow-origin" not in response.headers

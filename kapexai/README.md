@@ -165,7 +165,7 @@ Edit `.env` by hand for everything else.
 | `KAPEXAI_READER_MODEL` | same as `KAPEXAI_MODEL` | request reader model |
 | `KAPEXAI_MAX_TOKENS` / `KAPEXAI_READER_MAX_TOKENS` | 16000 / 4000 for Claude, 4096 / 2048 otherwise | output limits; free tiers count them against per-minute limits |
 | `KAPEXAI_EFFORT` / `KAPEXAI_READER_EFFORT` | `medium` / `low` | Claude only |
-| `KAPEXAI_CORS_ORIGINS` | `http://localhost:3000` | comma-separated, for the frontend |
+| `KAPEXAI_CORS_ORIGINS` | the website on any port of `localhost` or `127.0.0.1` | comma-separated origins allowed to call the API; set it when the website runs elsewhere |
 
 ### API
 

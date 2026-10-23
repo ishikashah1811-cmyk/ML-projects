@@ -7,6 +7,7 @@ POST /ask       a follow-up question about a plan, answered with the same source
 """
 
 import logging
+import math
 import os
 from functools import lru_cache
 
@@ -16,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ask import AskRequest, FollowUp, Reply, default_follow_up
 from app.intake import Countries, Intake
-from app.llm import LLMError
+from app.llm import LLMError, RateLimitError
 from app.pipeline import OutOfScope, PlanningFailed, PlanPipeline, default_pipeline
 from app.planner import Answers, UnknownAnswer
 from app.reference import ReferenceUnavailable
@@ -25,16 +26,30 @@ from app.settings import load_env
 
 log = logging.getLogger(__name__)
 
-UNAVAILABLE = "The plan generator is unavailable right now."
+UNAVAILABLE = "The plan generator is unavailable right now. The backend window shows why."
 NO_CODE_LISTS = "UN Comtrade could not be reached to look up product and country codes. Try again shortly."
 
 app = FastAPI(title="KapexAI", version="0.2.0")
+CORS_ORIGINS = os.environ.get("KAPEXAI_CORS_ORIGINS")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.environ.get("KAPEXAI_CORS_ORIGINS", "http://localhost:3000").split(","),
+    allow_origins=CORS_ORIGINS.split(",") if CORS_ORIGINS else [],
+    # Unset: the website on any port of this computer, since `npm run dev` moves to 3001 when 3000 is busy.
+    allow_origin_regex=None if CORS_ORIGINS else r"http://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+def llm_unavailable(e: LLMError, what: str) -> HTTPException:
+    """429 with when to try again for a usage limit; 503 otherwise. The details go to the log."""
+    log.error("%s unavailable: %s", what, e)
+    if isinstance(e, RateLimitError):
+        when = (f"in about {math.ceil(e.retry_after / 60)} minutes" if e.retry_after and e.retry_after > 60
+                else "in a minute")
+        return HTTPException(status_code=429, detail=f"The AI service's usage limit is used up for now. "
+                                                     f"Try again {when}.")
+    return HTTPException(status_code=503, detail=UNAVAILABLE)
 
 
 class PlanRequest(BaseModel):
@@ -80,8 +95,7 @@ def intake(request: PlanRequest, pipeline: PlanPipeline = Depends(get_pipeline))
         log.error("%s", e)
         raise HTTPException(status_code=503, detail=NO_CODE_LISTS) from e
     except LLMError as e:
-        log.error("request reader unavailable: %s", e)
-        raise HTTPException(status_code=503, detail=UNAVAILABLE) from e
+        raise llm_unavailable(e, "request reader") from e
 
 
 @app.post("/plan", response_model=Plan)
@@ -96,8 +110,7 @@ def create_plan(request: PlanRequest, pipeline: PlanPipeline = Depends(get_pipel
         log.error("%s", e)
         raise HTTPException(status_code=503, detail=NO_CODE_LISTS) from e
     except LLMError as e:
-        log.error("plan generator unavailable: %s", e)
-        raise HTTPException(status_code=503, detail=UNAVAILABLE) from e
+        raise llm_unavailable(e, "plan generator") from e
     except PlanningFailed as e:
         log.error("%s", e)
         raise HTTPException(
@@ -110,5 +123,4 @@ def ask(request: AskRequest, follow_up: FollowUp = Depends(get_follow_up)) -> Re
     try:
         return follow_up.ask(request.plan, request.question, request.history)
     except LLMError as e:
-        log.error("follow-up answers unavailable: %s", e)
-        raise HTTPException(status_code=503, detail=UNAVAILABLE) from e
+        raise llm_unavailable(e, "follow-up answers") from e

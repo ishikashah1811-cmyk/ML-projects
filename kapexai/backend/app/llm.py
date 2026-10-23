@@ -35,6 +35,14 @@ class RefusalError(LLMError):
     """The model declined the request, after any fallback model also declined."""
 
 
+class RateLimitError(LLMError):
+    """The provider's usage limit is reached. `retry_after` is in seconds, when the provider says."""
+
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 def parse_structured(
     client: anthropic.Anthropic,
     *,
@@ -62,7 +70,8 @@ def parse_structured(
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
         raise LLMError(f"Claude API rejected the credentials: {e.message}") from e
     except anthropic.RateLimitError as e:
-        raise LLMError("Claude API rate limit reached, try again shortly") from e
+        raise RateLimitError("Claude API rate limit reached, try again shortly",
+                             _retry_after(e.response)) from e
     except anthropic.APIStatusError as e:
         raise LLMError(f"Claude API error {e.status_code}: {e.message}") from e
     except anthropic.APIConnectionError as e:
@@ -184,7 +193,8 @@ class OpenAICompatibleLLM:
         if status in (401, 403):
             raise LLMError(f"the LLM API rejected the key ({status}): {_reason(response)}")
         if status == 429:
-            raise LLMError(f"the LLM API's rate limit was reached; wait a minute ({_reason(response)})")
+            raise RateLimitError(f"the LLM API's rate limit was reached ({_reason(response)})",
+                                 _retry_after(response))
         if status == 400 and "json_validate_failed" in response.text:
             raise BadOutputError(f"the model did not write valid JSON: {_reason(response)}")
         if status >= 400:

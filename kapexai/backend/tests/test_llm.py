@@ -11,6 +11,7 @@ from app.llm import (
     ClaudeLLM,
     LLMError,
     OpenAICompatibleLLM,
+    RateLimitError,
     RefusalError,
     UnconfiguredLLM,
     settings_from_env,
@@ -150,9 +151,9 @@ def test_rate_limit_in_minutes_and_seconds():
 
 def test_long_rate_limit_is_reported_not_waited_for():
     waits = []
-    with pytest.raises(LLMError, match="7m32.4s"):
+    with pytest.raises(RateLimitError, match="7m32.4s") as exc:
         ask(replies(groq_limit("Please try again in 7m32.4s."), OK, waits=waits))
-    assert waits == []
+    assert waits == [] and exc.value.retry_after == 452.4
 
 
 def test_rate_limit_gives_up_after_the_retries():

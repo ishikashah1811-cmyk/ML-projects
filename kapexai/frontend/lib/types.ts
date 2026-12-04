@@ -46,10 +46,23 @@ export interface FrameworkSection {
   groups: ClaimGroup[];
 }
 
+export type Verdict = "promising" | "promising_if" | "hard" | "unclear";
+
+/** The adviser's call. Text holds data only as {fact_id} placeholders. */
+export interface Assessment {
+  verdict: Verdict;
+  headline: string;
+  reasons: string[];
+  risks: string[];
+  fact_ids: string[];
+}
+
 export interface Plan {
   query: string;
   title: string;
   summary: string;
+  /** Null when the model wrote no usable call, or the backend is older than assessments. */
+  assessment: Assessment | null;
   steps: Step[];
   frameworks: FrameworkSection[];
   facts: Record<string, Fact>;

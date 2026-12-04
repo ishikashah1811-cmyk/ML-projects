@@ -11,6 +11,9 @@ records why in a `VerificationReport`:
   inherit its dependencies, so the order still holds. A step's first action and "done
   when" are checked the same way, but may end up empty without dropping the step.
 - The summary is checked sentence by sentence, like a description.
+- The assessment's headline, reasons and risks are checked the same way. A call other than
+  'unclear' must cite a fact in its headline or a reason after that check; otherwise the
+  whole assessment is dropped, since a verdict that rests on no sourced data cannot stand.
 - "Needs" items (documents, agencies) may not carry data or placeholders; a bad one is dropped.
 - Titles and headings may not carry data. A bad step, framework or plan title falls back
   to a neutral one; a bad group heading drops the group.
@@ -22,9 +25,10 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-from app.draft import DraftFramework, DraftStep, PlanDraft
+from app.draft import DraftAssessment, DraftFramework, DraftStep, PlanDraft
 from app.schemas import (
     PLACEHOLDER_RE,
+    Assessment,
     Claim,
     ClaimGroup,
     Fact,
@@ -128,6 +132,7 @@ def verify(
         query=query,
         title=_clean_title(draft.title, DEFAULT_TITLE, "plan title", facts, report),
         summary=keep_sentences(draft.summary, facts, "summary", report),
+        assessment=_verify_assessment(draft.assessment, facts, report),
         steps=steps,
         frameworks=_verify_frameworks(draft.frameworks, facts, report),
         facts=dict(facts),
@@ -161,6 +166,29 @@ def keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
         else:
             kept.append(sentence)
     return " ".join(kept)
+
+
+def _verify_assessment(draft: DraftAssessment | None, facts: Mapping[str, Fact],
+                       report: VerificationReport) -> Assessment | None:
+    if draft is None:
+        return None
+
+    def keep_each(items: Iterable[str], where: str) -> list[str]:
+        kept = (keep_sentences(text, facts, where, report) for text in items)
+        return [text for text in kept if text]
+
+    headline = keep_sentences(draft.headline, facts, "assessment headline", report)
+    reasons = keep_each(draft.reasons, "assessment reason")
+    risks = keep_each(draft.risks, "assessment risk")
+    if not headline and not reasons:
+        report.add("assessment", "dropped: no headline or reason survived", draft.verdict, lost=True)
+        return None
+    if draft.verdict != "unclear" and not any(extract_fact_ids(t) for t in [headline, *reasons]):
+        report.add("assessment",
+                   f"dropped: the verdict '{draft.verdict}' cites no fact; cite one in the headline or "
+                   "a reason, or use 'unclear'", headline or reasons[0], lost=True)
+        return None
+    return Assessment(verdict=draft.verdict, headline=headline, reasons=reasons, risks=risks)
 
 
 def _keep_labels(items: Iterable[str], facts: Mapping[str, Fact], where: str,

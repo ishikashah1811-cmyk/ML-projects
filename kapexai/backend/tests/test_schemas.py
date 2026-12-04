@@ -274,3 +274,22 @@ def test_new_fields_are_optional_and_step_facts_cover_them():
     data = make_plan()
     data["steps"][1]["done_when"] = "Done once exports pass {f1}."
     assert Plan.model_validate(data).steps[1].fact_ids == ["f1"]
+
+
+def test_unknown_fact_in_assessment_rejected():
+    plan = make_plan()
+    plan["assessment"] = {"verdict": "hard", "headline": "Small market: {gone}.", "reasons": [], "risks": []}
+    with pytest.raises(ValidationError, match="gone"):
+        Plan.model_validate(plan)
+
+
+def test_plan_without_assessment_still_validates():
+    # Plans from before assessments existed, and plans whose assessment was dropped.
+    assert Plan.model_validate(make_plan()).assessment is None
+
+
+def test_every_verdict_has_a_label():
+    from typing import get_args
+
+    from app.schemas import VERDICT_LABELS, Verdict
+    assert list(VERDICT_LABELS) == list(get_args(Verdict))

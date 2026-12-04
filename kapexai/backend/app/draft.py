@@ -7,7 +7,7 @@ The LLM never writes facts; those come from fetchers.
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas import FrameworkName, StepKind
+from app.schemas import FrameworkName, StepKind, Verdict
 
 DATA_RULE = (
     "Refer to data ONLY with {fact_id} placeholders such as {f1}. "
@@ -57,16 +57,34 @@ class DraftFramework(BaseModel):
     groups: list[DraftClaimGroup]
 
 
+class DraftAssessment(BaseModel):
+    verdict: Verdict = Field(
+        description="promising, promising_if, hard, or unclear when the facts are not enough to judge"
+    )
+    headline: str = Field(description=f"One sentence: the call and the main reason. {DATA_RULE}")
+    reasons: list[str] = Field(
+        description=f"Two or three reasons for the call, one sentence each. Unless the verdict is "
+                    f"unclear, at least one cites a fact. {DATA_RULE}"
+    )
+    risks: list[str] = Field(
+        description=f"The one to three biggest risks for this user, most serious first, one sentence "
+                    f"each. {DATA_RULE}"
+    )
+
+
 class ActionPathDraft(BaseModel):
     """Output of the action-path generator."""
 
-    model_config = ConfigDict(json_schema_extra=ask_for("summary"))
+    model_config = ConfigDict(json_schema_extra=ask_for("summary", "assessment"))
 
     title: str = Field(description="Short plan title. No numbers, no placeholders.")
     summary: str = Field(
         default="",
         description=f"The short version in two or three sentences: what the facts say about this "
                     f"market and what to do first. {DATA_RULE}",
+    )
+    assessment: DraftAssessment | None = Field(
+        default=None, description="Your call on the idea, as an adviser would give it"
     )
     steps: list[DraftStep] = Field(description="The action path, in the order to do it")
     insufficient_data: list[str] = Field(

@@ -1,6 +1,21 @@
 // Pure helpers for showing a Plan. No React here, so they can be tested with node --test.
 
-import type { Fact, Plan, Step } from "./types";
+import type { Fact, Plan, Step, Verdict } from "./types";
+
+/** Same words as the backend's VERDICT_LABELS. */
+export const VERDICT_LABELS: Record<Verdict, string> = {
+  promising: "Promising",
+  promising_if: "Promising, with conditions",
+  hard: "Hard",
+  unclear: "Not enough data to judge",
+};
+
+const LONG_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+/** For the report header, in the reader's own time zone: "4 December 2026". */
+export function longDate(date: Date): string {
+  return LONG_DATE.format(date);
+}
 
 const PLACEHOLDER_RE = /\{([a-z0-9_]+)\}/g;
 
@@ -90,6 +105,15 @@ export function normalizePlan(plan: Plan): Plan {
   return {
     ...plan,
     summary: plan.summary ?? "",
+    assessment: plan.assessment
+      ? {
+          ...plan.assessment,
+          headline: plan.assessment.headline ?? "",
+          reasons: plan.assessment.reasons ?? [],
+          risks: plan.assessment.risks ?? [],
+          fact_ids: plan.assessment.fact_ids ?? [],
+        }
+      : null,
     frameworks: plan.frameworks ?? [],
     insufficient_data: plan.insufficient_data ?? [],
     disclaimers: plan.disclaimers ?? [],

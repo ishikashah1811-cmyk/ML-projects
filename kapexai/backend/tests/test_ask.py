@@ -89,6 +89,8 @@ def test_prompt_carries_the_plan_facts_history_and_question():
     assert "Get your exporter code" in prompt and "First: Apply for an Importer-Exporter Code" in prompt
     assert "{f4}: Value of India's exports" in prompt and "21 million USD (2024)" in prompt
     assert "Q: What first?\nA: Get your exporter code." in prompt
+    assert "Assessment: Promising, with conditions. Worth pursuing if" in prompt
+    assert "   Risk: Fresh mangoes spoil fast" in prompt
     assert prompt.rstrip().endswith("<question>\nWhich documents?\n</question>")
 
 

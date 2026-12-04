@@ -271,3 +271,66 @@ def test_needs_drop_data_placeholders_and_repeats():
     plan, report = run(draft([s]))
     assert plan.steps[0].needs == ["Phytosanitary certificate"]
     assert [i.text for i in report.lost] == ["Form 10", "Budget of {f1}"]
+
+
+# ---------- assessment ----------
+
+def assessment(verdict="promising", headline="Worth it: the UAE took {f2}.", reasons=(), risks=()):
+    return {"verdict": verdict, "headline": headline, "reasons": list(reasons), "risks": list(risks)}
+
+
+def test_assessment_is_kept_when_it_cites_a_fact():
+    a = assessment(reasons=["Exports reached {f1}.", "The paperwork is standard."],
+                   risks=["Fruit spoils fast."])
+    plan, report = run(draft(assessment=a))
+    assert plan.assessment.verdict == "promising"
+    assert plan.assessment.headline == "Worth it: the UAE took {f2}."
+    assert plan.assessment.reasons == ["Exports reached {f1}.", "The paperwork is standard."]
+    assert plan.assessment.risks == ["Fruit spoils fast."]
+    assert plan.assessment.fact_ids == ["f2", "f1"]
+    assert report.clean
+
+
+def test_no_assessment_is_fine():
+    plan, report = run()
+    assert plan.assessment is None and report.clean
+
+
+def test_assessment_sentences_with_typed_numbers_or_unknown_facts_are_dropped():
+    a = assessment(reasons=["Margins are 30%.", "Exports reached {f1}.", "See {f9}."],
+                   risks=["Prices fell by half.", "Duties are 5 percent."])
+    plan, report = run(draft(assessment=a))
+    assert plan.assessment.reasons == ["Exports reached {f1}."]
+    assert plan.assessment.risks == ["Prices fell by half."]  # small numbers in words are allowed
+    assert {i.where for i in report.lost} == {"assessment reason", "assessment risk"}
+
+
+def test_a_call_that_cites_no_fact_is_dropped():
+    # "Promising" from general knowledge is exactly what KapexAI must not show.
+    a = assessment(headline="Very promising: everyone loves mangoes.", reasons=["The Gulf is rich."])
+    plan, report = run(draft(assessment=a))
+    assert plan.assessment is None
+    (issue,) = report.lost
+    assert issue.where == "assessment" and "cites no fact" in issue.reason
+
+
+def test_a_call_whose_only_fact_was_dropped_is_dropped():
+    a = assessment(headline="Promising: margins are 40%.", reasons=["Demand is strong."])
+    plan, report = run(draft(assessment=a))
+    assert plan.assessment is None
+    assert [i.where for i in report.lost] == ["assessment headline", "assessment"]
+
+
+def test_unclear_needs_no_fact():
+    a = assessment(verdict="unclear", headline="We cannot judge this from trade data.",
+                   reasons=["Services have no customs code."], risks=["Clients may pay late."])
+    plan, _ = verify(draft(assessment=a, steps=[step("s1", "Talk to clients.")]), {}, query="agency")
+    assert plan.assessment.verdict == "unclear"
+    assert plan.assessment.reasons == ["Services have no customs code."]
+
+
+def test_assessment_with_nothing_left_is_dropped():
+    a = assessment(verdict="unclear", headline="It has 3 parts.", reasons=["Costs are 50 lakh."])
+    plan, report = run(draft(assessment=a))
+    assert plan.assessment is None
+    assert "no headline or reason survived" in report.lost[-1].reason

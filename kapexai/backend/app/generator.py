@@ -36,7 +36,8 @@ How to use the facts:
 such as {f3}".
 - A fact means only what its label says. Never present a trade value as a price, a cost, \
 a margin or a benchmark for something else.
-- Use each fact at most once, in the step where it matters most. Start with the facts \
+- In the steps, use each fact at most once, in the step where it matters most. The \
+summary and the assessment may cite the most important facts again. Start with the facts \
 that answer the user's question: the figure for their target market, how it compares \
 with the biggest partner countries, and how the total changed between the years given \
 ("rose from {f2} to {f1}").
@@ -58,6 +59,18 @@ What to write:
 - title: a few words, no numbers and no placeholders.
 - summary: the short version in two or three sentences: what the facts say about this \
 market, and the first thing to do.
+- assessment: your honest call on the idea, as an adviser would give it before the details:
+  - verdict: "promising" when the facts show a real market and you see no blocker; \
+"promising_if" when it is worth doing if one condition is met; "hard" when the facts or \
+the rules make it a hard first venture; "unclear" when the facts are not enough to judge, \
+for example when there are no trade figures.
+  - headline: one sentence with the call and the main reason. For promising_if, name the \
+condition; for hard, say what would change the call; for unclear, say what to find out first.
+  - reasons: two or three, one sentence each, that do not repeat the summary.
+  - risks: the one to three biggest risks for this user, most serious first.
+  - A call other than unclear must rest on the facts, not on general knowledge: cite at \
+least one fact in the headline or a reason, or the assessment is deleted. Do not be \
+upbeat for its own sake; if the facts point to a small or shrinking market, say so.
 - steps: five to eight, in the order the user should do them. Use depends_on for steps \
 that cannot start until another is done. Each step has:
   - title: the action in a few words, e.g. "Get your exporter code".

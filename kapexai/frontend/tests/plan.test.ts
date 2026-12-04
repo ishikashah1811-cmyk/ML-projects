@@ -8,6 +8,7 @@ import {
   day,
   displayFact,
   exactFact,
+  longDate,
   market,
   normalizePlan,
   percent,
@@ -18,6 +19,7 @@ import {
   splitFacts,
   stages,
   suggestedQuestions,
+  VERDICT_LABELS,
 } from "../lib/plan.ts";
 import type { Fact, Plan, Step } from "../lib/types.ts";
 
@@ -128,6 +130,7 @@ test("the sample plan renders into stages using only facts it has", () => {
   const plan = JSON.parse(readFileSync(new URL("../mocks/sample-plan.json", import.meta.url), "utf8")) as Plan;
   assert.equal(stages(plan.steps).flat().length, plan.steps.length);
   const texts = [
+    ...(plan.assessment ? [plan.assessment.headline, ...plan.assessment.reasons, ...plan.assessment.risks] : []),
     ...plan.steps.map((s) => s.description),
     ...plan.frameworks.flatMap((f) => f.groups.flatMap((g) => g.claims.map((c) => c.text))),
   ];
@@ -232,4 +235,30 @@ test("normalizePlan fills what an older backend leaves out", () => {
   assert.deepEqual([plan.steps[0].first_action, plan.steps[0].done_when, plan.steps[0].needs], ["", "", []]);
   assert.deepEqual(plan.facts.f1.tags, {});
   assert.equal(market(plan), null);
+  assert.equal(plan.assessment, null);
+});
+
+test("normalizePlan fills the lists of an assessment that leaves them out", () => {
+  const partial = { query: "q", title: "t", steps: [], facts: {}, assessment: { verdict: "hard" } } as unknown as Plan;
+  assert.deepEqual(normalizePlan(partial).assessment, {
+    verdict: "hard", headline: "", reasons: [], risks: [], fact_ids: [],
+  });
+});
+
+test("the sample plan opens with an assessment that cites its figures", () => {
+  const plan = JSON.parse(readFileSync(new URL("../mocks/sample-plan.json", import.meta.url), "utf8")) as Plan;
+  const a = plan.assessment;
+  assert.ok(a);
+  assert.equal(VERDICT_LABELS[a.verdict], "Promising, with conditions");
+  assert.ok(a.fact_ids.length > 0 && a.risks.length > 0);
+});
+
+test("verdicts match the backend's labels, and dates read as a report date", () => {
+  assert.deepEqual(VERDICT_LABELS, {
+    promising: "Promising",
+    promising_if: "Promising, with conditions",
+    hard: "Hard",
+    unclear: "Not enough data to judge",
+  });
+  assert.equal(longDate(new Date(2026, 11, 4, 12)), "4 December 2026");
 });

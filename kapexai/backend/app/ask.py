@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.draft import DATA_RULE
 from app.llm import LLM, BadOutputError, RefusalError, settings_from_env
 from app.reader import DECLINED_REASON
-from app.schemas import Plan
+from app.schemas import VERDICT_LABELS, Plan
 from app.verifier import VerificationReport, keep_sentences
 
 log = logging.getLogger(__name__)
@@ -84,6 +84,9 @@ def describe_plan(plan: Plan) -> str:
     lines = [f"Title: {plan.title}"]
     if plan.summary:
         lines.append(f"Summary: {plan.summary}")
+    if a := plan.assessment:
+        lines.append(f"Assessment: {VERDICT_LABELS[a.verdict]}. {a.headline}".rstrip())
+        lines += [f"   Reason: {r}" for r in a.reasons] + [f"   Risk: {r}" for r in a.risks]
     lines.append("Steps:")
     for n, s in enumerate(plan.steps, 1):
         lines.append(f"{n}. {s.title} ({s.kind}): {s.description}")

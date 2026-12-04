@@ -60,7 +60,7 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - the top 5 partner countries, and the user's target market if it is not among them
 
    Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap. Each fact is tagged (measure, partner, whether it is the target market) so the website can chart it.
-4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a short summary, and five to eight steps. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
+4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a short summary, an assessment, and five to eight steps. The assessment is the adviser's call: a verdict (promising, promising if a condition is met, hard, or not enough data to judge), a one-sentence headline, two or three reasons and the biggest risks. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
    - write plainly to "you", without filler words, and describe an agency rather than name one it is not sure exists
    - say what each number measures, and use each fact at most once
    - start with the facts that answer the question: the target market, the biggest buyers, the change between years
@@ -68,6 +68,7 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
 5. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
    - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder. The summary, first actions and "done when" lines are checked the same way, and a "needs" item with data in it is dropped.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
+   - The assessment's headline, reasons and risks are checked sentence by sentence. A verdict other than "not enough data to judge" must still cite a fact in its headline or a reason after that check; otherwise the whole assessment is dropped (and the pipeline asks again), because a call that rests on no sourced data cannot stand.
    - A title that carries data falls back to a neutral title.
    - It cleans step ids, removes unknown and self dependencies, and breaks any cycle.
    - Everything it changes is recorded in a `VerificationReport`.
@@ -221,8 +222,9 @@ The look is dark, with one palette: Medium Slate Blue `#6666ff`, Periwinkle `#b8
 - Answers go back to `/intake`, which may ask a follow-up, for example after the product is described again.
 - Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 
+- The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a light, paper report: every step open, sources as footnotes, and the page's buttons, tabs and chat left out.
 - **This plan is for** shows the direction, product, home country and market. **Change** edits them (the product in your own words, the countries from Comtrade's lists) and makes a new plan.
-- The **summary** comes first.
+- The **summary** comes first, then **Our assessment**: the verdict, its headline, "Why" and "Biggest risks".
 - **The market in numbers**: tiles for the total, the change from the previous year and the target market's share (computed from two sourced facts, both cited), and a bar chart of partner countries with the target highlighted. Hover or focus a bar for the exact figure; "Show as table" gives the same data as a table.
 - **Your action path**: a timeline. Click a step's circle to mark it done; the ring in the sticky bar, "Next up" and a "Start here" badge show what can start now. Ticks are saved in this browser only. Click a step's title (or "Open all") to see what to do first, when it is done and what you need.
 - Hovering a number shows its exact value, what it measures and its source.

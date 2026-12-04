@@ -21,7 +21,7 @@ from app.llm import LLMError
 from app.pipeline import Evidence, OutOfScope, PlanningFailed, default_pipeline
 from app.planner import NOT_SURE, OTHER_PRODUCT, Answers, UnknownAnswer
 from app.reference import ReferenceStore, ReferenceUnavailable
-from app.schemas import PLACEHOLDER_RE, Fact, Plan
+from app.schemas import PLACEHOLDER_RE, VERDICT_LABELS, Fact, Plan
 from app.settings import load_env
 
 
@@ -91,6 +91,13 @@ def format_plan(plan: Plan) -> str:
     lines = [plan.title, "=" * len(plan.title), ""]
     if plan.summary:
         lines += [render(plan, plan.summary), ""]
+    if a := plan.assessment:
+        lines.append(f"Our assessment: {VERDICT_LABELS[a.verdict]}")
+        if a.headline:
+            lines.append(f"  {render(plan, a.headline)}")
+        lines += [f"  Why: {render(plan, r)}" for r in a.reasons]
+        lines += [f"  Risk: {render(plan, r)}" for r in a.risks]
+        lines.append("")
     for n, step in enumerate(plan.steps, 1):
         after = f"  (after {', '.join(step.depends_on)})" if step.depends_on else ""
         lines += [f"{n}. [{step.kind}] {step.title}  <{step.id}>{after}",

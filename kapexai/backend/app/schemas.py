@@ -27,6 +27,14 @@ DEFAULT_DISCLAIMER = (
 )
 
 StepKind = Literal["research", "legal", "logistics", "finance", "sales"]
+Verdict = Literal["promising", "promising_if", "hard", "unclear"]
+"""The adviser's call: promising, promising if a condition is met, hard, or not enough data to judge."""
+VERDICT_LABELS: dict[str, str] = {  # frontend/lib/plan.ts shows the same words
+    "promising": "Promising",
+    "promising_if": "Promising, with conditions",
+    "hard": "Hard",
+    "unclear": "Not enough data to judge",
+}
 FrameworkName = Literal[
     "swot", "porter", "pestel", "market_snapshot", "unit_economics"
 ]
@@ -167,6 +175,21 @@ class FrameworkSection(BaseModel):
     groups: list[ClaimGroup] = Field(min_length=1)
 
 
+class Assessment(BaseModel):
+    """The adviser's call on the idea, shown before the details. A call other than 'unclear'
+    rests on at least one fact cited in the headline or a reason (the verifier checks)."""
+
+    verdict: Verdict
+    headline: str = Field(default="", description="The call and the main reason, in one sentence.")
+    reasons: list[str] = Field(default_factory=list, description="Why, one or two sentences each.")
+    risks: list[str] = Field(default_factory=list, description="The biggest risks, most serious first.")
+
+    @computed_field
+    @property
+    def fact_ids(self) -> list[str]:
+        return extract_fact_ids(" ".join([self.headline, *self.reasons, *self.risks]))
+
+
 class Plan(BaseModel):
     """The one JSON the backend returns and the frontend renders."""
 
@@ -174,6 +197,9 @@ class Plan(BaseModel):
     title: str = Field(min_length=1)
     summary: str = Field(
         default="", description="The short version, in a few sentences. Data only via placeholders."
+    )
+    assessment: Assessment | None = Field(
+        default=None, description="The adviser's call on the idea; none if no usable one was written"
     )
     steps: list[Step] = Field(min_length=1)
     frameworks: list[FrameworkSection] = Field(default_factory=list)
@@ -222,6 +248,8 @@ class Plan(BaseModel):
     def _check_fact_references(self):
         """Every {placeholder} must point to a fact that exists. First piece of the verifier."""
         refs: list[tuple[str, str]] = [("summary", fid) for fid in extract_fact_ids(self.summary)]
+        if self.assessment is not None:
+            refs += [("assessment", fid) for fid in self.assessment.fact_ids]
         for step in self.steps:
             refs += [(f"step '{step.id}'", fid) for fid in step.fact_ids]
         for fw in self.frameworks:

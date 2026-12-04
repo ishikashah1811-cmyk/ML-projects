@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-import { day, exactFact, market, planKey, sourceNumbers } from "@/lib/plan";
+import { day, exactFact, longDate, market, planKey, sourceNumbers } from "@/lib/plan";
 import type { Answers, Plan, Understood } from "@/lib/types";
 import { AskBox } from "./AskBox";
+import { AssessmentCard } from "./AssessmentCard";
 import { ChangePlan } from "./ChangePlan";
 import { FactText } from "./FactText";
 import { MarketChart } from "./MarketChart";
@@ -48,6 +49,8 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
   const facts = Object.values(plan.facts);
   const storageKey = `kapexai:done:${planKey(plan)}`;
   const [done, setDone] = useState<Set<string>>(() => loadDone(storageKey));
+  // When this report was shown; the key on PlanView makes a new plan get a new date.
+  const [prepared] = useState(() => new Date());
   const count = plan.steps.filter((s) => done.has(s.id)).length;
 
   function update(next: Set<string>) {
@@ -64,6 +67,7 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
 
   const sections: Section[] = [
     { id: "overview", label: "Overview" },
+    ...(plan.assessment ? [{ id: "assessment", label: "Assessment" }] : []),
     ...(market(plan) ? [{ id: "market", label: "Market" }] : []),
     { id: "steps", label: "Steps" },
     ...(plan.frameworks.length ? [{ id: "analysis", label: "Analysis" }] : []),
@@ -79,9 +83,31 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
         </p>
       )}
       <header className="plan-head" id="overview">
-        <p className="eyebrow">Your plan</p>
+        <div className="report-top">
+          <p className="eyebrow">{sample ? "Sample advisory report" : "Advisory report"}</p>
+          <button type="button" className="chip print-btn" onClick={() => window.print()}>
+            Save as PDF
+          </button>
+        </div>
         <h2>{plan.title}</h2>
-        <p className="asked">You asked: “{plan.query}”</p>
+        <dl className="report-meta">
+          <div>
+            <dt>Prepared for</dt>
+            <dd>“{plan.query}”</dd>
+          </div>
+          <div>
+            <dt>Date</dt>
+            <dd>{longDate(prepared)}</dd>
+          </div>
+          <div>
+            <dt>Based on</dt>
+            <dd>
+              {facts.length === 0
+                ? "No trade figures"
+                : `${facts.length} sourced ${facts.length === 1 ? "figure" : "figures"}`}
+            </dd>
+          </div>
+        </dl>
         {context?.understood && (
           <ChangePlan understood={context.understood} answers={context.answers} onSubmit={onReplan} />
         )}
@@ -94,19 +120,22 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
 
       <PlanNav sections={sections} done={count} total={plan.steps.length} />
 
+      {plan.assessment && <AssessmentCard assessment={plan.assessment} plan={plan} numbers={numbers} />}
+
       <MarketChart plan={plan} numbers={numbers} />
 
       <StepPath plan={plan} numbers={numbers} done={done} onToggle={toggle} onReset={() => update(new Set())} />
 
       {plan.frameworks.length > 0 && (
-        <section id="analysis" className="section">
+        <section id="analysis" className="section" aria-labelledby="analysis-title">
+          <h3 id="analysis-title">Strategic analysis</h3>
           {plan.frameworks.map((fw) => (
             <div key={fw.framework} className="framework-block">
-              <h3>{fw.title}</h3>
+              <h4 className="framework-title">{fw.title}</h4>
               <div className="framework">
                 {fw.groups.map((group) => (
                   <div key={group.heading} className="group">
-                    <h4>{group.heading}</h4>
+                    <h5>{group.heading}</h5>
                     <ul>
                       {group.claims.map((claim, i) => (
                         <li key={i}>
@@ -124,8 +153,8 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
 
       {plan.insufficient_data.length > 0 && (
         <section className="section gaps" aria-labelledby="gaps-title">
-          <h3 id="gaps-title">We could not find reliable data for</h3>
-          <p className="muted">Check these yourself before you commit money.</p>
+          <h3 id="gaps-title">What we could not verify</h3>
+          <p className="muted">We found no reliable data for these. Check them yourself before you commit money.</p>
           <ul>
             {plan.insufficient_data.map((item) => (
               <li key={item}>{item}</li>

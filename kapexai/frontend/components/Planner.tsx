@@ -175,7 +175,7 @@ export function Planner() {
         </button>
       </p>
 
-      <div aria-live="polite" ref={status}>
+      <div aria-live="polite" ref={status} className="status">
         {state.status === "reading" && <Waiting message="Reading your idea…" onCancel={cancel} />}
         {state.status === "planning" && (
           <Waiting

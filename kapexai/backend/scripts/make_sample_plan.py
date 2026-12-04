@@ -38,6 +38,24 @@ DRAFT = {
     "summary": "The United Arab Emirates is the biggest buyer of this product from India, at {f4}. "
                "Total exports grew from {f2} to {f1}. Start with your exporter code and APEDA "
                "registration, since every later step needs them.",
+    "assessment": {
+        "verdict": "promising_if",
+        "headline": "Worth pursuing if you can get fruit to Dubai within days of picking, since the "
+                    "United Arab Emirates already buys more of it from India than any other country, at {f4}.",
+        "reasons": [
+            "The registrations you need are standard for Indian fruit exporters, and you can apply "
+            "for each of them online.",
+            "Dubai is a short flight from Mumbai, so air freight can land the fruit while it is still fresh.",
+            "The United Kingdom, at {f5}, gives you a second market if the Gulf gets crowded.",
+        ],
+        "risks": [
+            "Fresh mangoes spoil fast, so a hold-up at the airport or in customs can cost you a whole shipment.",
+            "The season is short, and other exporting countries sell into the Gulf at the same time, "
+            "which pushes prices down.",
+            "First-time exporters often ship on trust and are not paid; insist on a letter of credit "
+            "or payment in advance for your first orders.",
+        ],
+    },
     "steps": [
         {"id": "s1", "title": "Check what buyers want", "kind": "research",
          "description": "India's exports of this product reached {f1}, and the United Arab Emirates "

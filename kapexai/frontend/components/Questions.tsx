@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { type Values, asRadio, initialValues, missingRequired } from "@/lib/intake";
+import { OTHER_PRODUCT, type Values, asRadio, canSkip, initialValues, missingRequired } from "@/lib/intake";
 import type { Answers, Intake, Question, Understood } from "@/lib/types";
 
 interface Props {
@@ -34,6 +34,8 @@ export function Questions({ intake, answers, busy, onSubmit }: Props) {
             question={q}
             value={values[q.id] ?? ""}
             onChange={(value) => setValues((v) => ({ ...v, [q.id]: value }))}
+            skipped={values.product === OTHER_PRODUCT}
+            onSkip={(skip) => setValues((v) => ({ ...v, product: skip ? OTHER_PRODUCT : "" }))}
           />
         ))}
         <div className="intake-actions">
@@ -66,21 +68,38 @@ function UnderstoodSummary({ understood: u }: { understood: Understood }) {
   );
 }
 
-function Field({ question: q, value, onChange }: {
+function Field({ question: q, value, onChange, skipped, onSkip }: {
   question: Question;
   value: string;
   onChange: (value: string) => void;
+  /** Only for a question where canSkip() is true: the user chose to plan without trade figures. */
+  skipped: boolean;
+  onSkip: (skip: boolean) => void;
 }) {
   const id = `q-${q.id}`;
   const tag = q.required ? <span className="tag">required</span> : <span className="tag muted">optional</span>;
 
   if (q.kind === "text") {
+    const skippable = canSkip(q);
     return (
       <div className="field">
         <label htmlFor={id}>
           {q.text} {tag}
         </label>
-        <input id={id} type="text" maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} />
+        <input
+          id={id}
+          type="text"
+          maxLength={200}
+          value={value}
+          disabled={skippable && skipped}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {skippable && (
+          <label className="radio skip">
+            <input type="checkbox" checked={skipped} onChange={(e) => onSkip(e.target.checked)} />
+            <span>Skip this and plan without trade figures (for example, if you sell a service)</span>
+          </label>
+        )}
       </div>
     );
   }

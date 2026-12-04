@@ -410,6 +410,15 @@ button {
   accent-color: var(--slate);
 }
 
+.radio.skip {
+  margin-top: 8px;
+}
+
+.field input[type="text"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .intake-actions {
   display: flex;
   flex-wrap: wrap;

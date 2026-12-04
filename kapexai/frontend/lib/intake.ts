@@ -4,9 +4,24 @@ import type { Answers, Question, QuestionId } from "./types";
 
 export type Values = Partial<Record<QuestionId, string>>;
 
+/** The `product` answer that means "none of these": the plan is made without trade figures. */
+export const OTHER_PRODUCT = "other";
+
 /** Product choices are a short list worth reading in full: radio buttons. Countries are a dropdown. */
 export function asRadio(question: Question): boolean {
   return question.kind === "choice" && question.id === "product";
+}
+
+/**
+ * A product that matched no trade code is asked about as free text. Services never match one, so
+ * the user can skip it and plan without trade figures, instead of being asked again forever.
+ */
+export function canSkip(question: Question): boolean {
+  return question.kind === "text" && question.id === "product_query";
+}
+
+function skipped(question: Question, values: Values): boolean {
+  return canSkip(question) && values.product === OTHER_PRODUCT;
 }
 
 /** What each field starts with: an earlier answer, else the question's default, else empty. */
@@ -16,9 +31,9 @@ export function initialValues(questions: Question[], answers: Answers): Values {
   return out;
 }
 
-/** Required questions that still have no answer. */
+/** Required questions that still have no answer. A skipped product description counts as answered. */
 export function missingRequired(questions: Question[], values: Values): Question[] {
-  return questions.filter((q) => q.required && !(values[q.id] ?? "").trim());
+  return questions.filter((q) => q.required && !(values[q.id] ?? "").trim() && !skipped(q, values));
 }
 
 /** Earlier answers plus the new non-empty ones; a new answer replaces an earlier one. */

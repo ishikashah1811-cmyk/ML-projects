@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { asRadio, initialValues, mergeAnswers, missingRequired, replanAnswers } from "../lib/intake.ts";
+import {
+  OTHER_PRODUCT,
+  asRadio,
+  canSkip,
+  initialValues,
+  mergeAnswers,
+  missingRequired,
+  replanAnswers,
+} from "../lib/intake.ts";
 import type { Question } from "../lib/types.ts";
 
 const q = (id: Question["id"], extra: Partial<Question> = {}): Question => ({
@@ -23,6 +31,23 @@ test("missingRequired lists required questions without an answer", () => {
   const questions = [q("product", { required: true }), q("product_query", { required: true }), q("market")];
   const missing = missingRequired(questions, { product: "100630", product_query: "   " });
   assert.deepEqual(missing.map((x) => x.id), ["product_query"]);
+});
+
+test("an unmatched product can be skipped, so a service business is not asked forever", () => {
+  const describe = q("product_query", { kind: "text", required: true });
+  const home = q("home", { required: true });
+  assert.equal(canSkip(describe), true);
+  assert.equal(canSkip(q("product", { required: true })), false);
+  assert.equal(canSkip(home), false);
+
+  const skipped = { product_query: "", product: OTHER_PRODUCT, home: "" };
+  assert.deepEqual(missingRequired([describe, home], skipped).map((x) => x.id), ["home"]);
+  assert.deepEqual(missingRequired([describe], { product_query: "", product: "" }).map((x) => x.id), ["product_query"]);
+  // Sent as product "other", which the backend already reads as "plan without trade figures".
+  assert.deepEqual(mergeAnswers({ product_query: "marketing services" }, { product: OTHER_PRODUCT }), {
+    product_query: "marketing services",
+    product: OTHER_PRODUCT,
+  });
 });
 
 test("mergeAnswers keeps earlier answers, replaces with new ones, and ignores blanks", () => {

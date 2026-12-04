@@ -50,6 +50,7 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
 
    **Questionnaire** (`app/intake.py`): `POST /intake` says what was understood and what to ask.
    - The product is required. The user picks it from the official close matches, describes it again when nothing matched, or says "none of these" (the plan then has no trade figures).
+   - When nothing matched, the website also lets the user skip the description and plan without trade figures (`product: "other"`). A service business never matches a goods code, so without this it would be asked again forever.
    - The home country is required when unknown, and optional when it was only assumed.
    - The target market is optional.
    - Every option comes from Comtrade's lists. Answers sent to `POST /plan` override the reading.
@@ -216,7 +217,7 @@ The look is dark, with one palette: Medium Slate Blue `#6666ff`, Periwinkle `#b8
 - Questions: a "A few details first" panel shows what was understood and asks them:
   - radio buttons for product choices from the official list
   - dropdowns for countries
-  - a text box when the product has to be described again
+  - a text box when the product has to be described again, with "Skip this and plan without trade figures" for a service or anything that does not match
 - Answers go back to `/intake`, which may ask a follow-up, for example after the product is described again.
 - Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 

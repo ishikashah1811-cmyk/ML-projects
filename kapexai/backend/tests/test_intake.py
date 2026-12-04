@@ -79,6 +79,14 @@ def test_product_query_that_still_does_not_match_is_asked_again():
     assert ids(qs) == [("product_query", "text", True)]
 
 
+def test_unmatched_product_can_be_skipped_after_describing_it():
+    # The website's way out for a service business, which never matches a goods code.
+    intent, qs = ask(Answers(product_query="marketing services", product=OTHER_PRODUCT),
+                     product="digital marketing services", home_country="IND", counterpart_country="ARE")
+    assert qs == []
+    assert intent.product is None and intent.product_declined
+
+
 def test_understood():
     intent, _ = ask(product="fresh mangoes", counterpart_country="ARE")
     u = understood(intent)

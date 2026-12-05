@@ -100,7 +100,7 @@ def test_intake_offers_official_choices(client):
     use()
     body = client.post("/intake", json={"query": "export basmati rice to United Kingdom"}).json()
     (product,) = [q for q in body["questions"] if q["id"] == "product"]
-    assert [o["value"] for o in product["options"]] == ["100610", "100620", "100630", "100640", "other"]
+    assert [o["value"] for o in product["options"]] == ["100610", "100620", "100630", "100640", "190590", "other"]
 
 
 def test_intake_ready_after_answers(client):

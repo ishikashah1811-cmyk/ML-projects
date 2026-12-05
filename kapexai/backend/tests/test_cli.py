@@ -34,7 +34,7 @@ def use(monkeypatch, *outcomes, **kwargs):
 def test_check_data_shows_lookups(capsys):
     assert cli.main(["--check-data"]) == 0
     out = capsys.readouterr().out
-    assert "19 products" in out
+    assert "21 products" in out
     assert "'fresh mangoes' -> 080450" in out
     assert "ARE -> United Arab Emirates (Comtrade code 784)" in out
 

@@ -28,7 +28,7 @@ def test_close_products_are_a_required_choice_from_the_official_list():
     _, qs = ask(product="basmati rice", home_country="IND", counterpart_country="GBR")
     assert ids(qs) == [("product", "choice", True)]
     values = [o.value for o in qs[0].options]
-    assert values == ["100610", "100620", "100630", "100640", OTHER_PRODUCT]
+    assert values == ["100610", "100620", "100630", "100640", "190590", OTHER_PRODUCT]
     assert qs[0].options[2].label == (
         "Cereals; rice, semi-milled or wholly milled, whether or not polished or glazed (HS 100630)")
 

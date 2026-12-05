@@ -60,7 +60,7 @@ def test_counterpart_same_as_home_is_dropped():
 def test_close_products_become_candidates():
     i = intent(product="basmati rice")
     assert i.product is None
-    assert [p.code for p in i.product_candidates] == ["100610", "100620", "100630", "100640"]
+    assert [p.code for p in i.product_candidates] == ["100610", "100620", "100630", "100640", "190590"]
 
 
 def test_no_product_named_means_none_and_no_search_of_the_raw_query():
@@ -111,3 +111,38 @@ def test_gaps_when_product_or_home_missing():
     i = intent(default_home=None)
     assert trade_queries(i) == []
     assert intent_gaps(i) == [PRODUCT_GAP, HOME_GAP]
+
+
+# ---------- the reader's suggested HS code ----------
+
+def codes(i):
+    return i.product.code if i.product else None, [p.code for p in i.product_candidates]
+
+
+def test_papad_is_not_planned_as_lentils():
+    # The reported case: "lentil papad" matched lentils on one word. The reader's code for
+    # papad is offered first, lentils second, and the user chooses.
+    assert codes(intent(product="lentil papad")) == (None, ["071340"])
+    assert codes(intent(product="lentil papad", hs_code="190590")) == (None, ["190590", "071340"])
+
+
+def test_a_suggestion_alone_is_offered_not_taken():
+    assert codes(intent(product="papad", hs_code="190590")) == (None, ["190590"])
+
+
+def test_a_suggestion_that_agrees_with_an_unsure_match_is_taken():
+    assert codes(intent(product="Alphonso mangoes", hs_code="080450")) == ("080450", [])
+
+
+def test_a_suggestion_that_disagrees_with_a_clear_match_is_asked_about():
+    assert codes(intent(product="fresh mangoes", hs_code="071340")) == (None, ["071340", "080450"])
+
+
+@pytest.mark.parametrize("code", ["", "999999", "0804", "mangoes"])
+def test_unknown_or_malformed_suggestions_are_ignored(code):
+    assert codes(intent(product="fresh mangoes", hs_code=code)) == ("080450", [])
+
+
+def test_the_users_answer_beats_any_suggestion():
+    i = intent(Answers(product="071340"), product="lentil papad", hs_code="190590")
+    assert codes(i) == ("071340", [])

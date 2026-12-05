@@ -155,6 +155,20 @@
    "parent": "0703",
    "isLeaf": "1",
    "aggrLevel": 6
+  },
+  {
+   "id": "071340",
+   "text": "071340 - Vegetables, leguminous; lentils, shelled, whether or not skinned or split, dried",
+   "parent": "0713",
+   "isLeaf": "1",
+   "aggrLevel": 6
+  },
+  {
+   "id": "190590",
+   "text": "190590 - Food preparations; bakers' wares n.e.c. in heading no. 1605, whether or not containing cocoa; communion wafers, empty cachets suitable for pharmaceutical use, sealing wafers, rice papers and similar products",
+   "parent": "1905",
+   "isLeaf": "1",
+   "aggrLevel": 6
   }
  ]
 }

@@ -176,13 +176,21 @@ class ProductIndex:
                         key=lambda i: (-scores[i], self.products[i].code))
         return [(self.products[i], scores[i]) for i in ranked[:limit]]
 
+    def unknown_words(self, text: str) -> set[str]:
+        """Words of `text` that no official description uses, such as "papad"."""
+        return {w for w in words(text) if w not in self._df}
+
     def match(self, text: str, limit: int = 8) -> ProductMatch:
         found = self.search(text, limit)
         if not found:
             return ProductMatch(None, ())
         best = found[0][1]
         close = tuple(p for p, score in found if score >= AMBIGUOUS_SHARE * best)
-        return ProductMatch(close[0], ()) if len(close) == 1 else ProductMatch(None, close)
+        # A word the list never uses may be the product itself while the match rests on
+        # another word ("lentil papad" is not lentils): too unsure to pick, so ask.
+        if len(close) == 1 and not self.unknown_words(text):
+            return ProductMatch(close[0], ())
+        return ProductMatch(None, close)
 
 
 # ---------- the loaded lists ----------

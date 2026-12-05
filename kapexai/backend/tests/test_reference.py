@@ -57,8 +57,7 @@ def test_rows_with_bad_codes_are_skipped():
 # ---------- product search ----------
 
 @pytest.mark.parametrize("text,code", [
-    ("fresh mangoes", "080450"), ("Alphonso mangoes", "080450"),
-    ("I want to export mangoes to Dubai", "080450"),
+    ("fresh mangoes", "080450"), ("dried lentils", "071340"),
     ("milled rice", "100630"), ("natural honey", "040900"), ("frozen shrimp", "030617"),
 ])
 def test_clear_matches(text, code):
@@ -66,8 +65,20 @@ def test_clear_matches(text, code):
     assert match.product.code == code and match.candidates == ()
 
 
+@pytest.mark.parametrize("text,code", [
+    # A user got a lentil plan for papad: the match rested on "lentil" alone.
+    ("lentil papad", "071340"), ("mango pickle", "080450"), ("Alphonso mangoes", "080450"),
+    ("I want to export mangoes to Dubai", "080450"),
+])
+def test_a_word_the_list_never_uses_makes_a_match_unsure(text, code):
+    match = REFERENCE.product_index.match(text)
+    assert match.product is None
+    assert [p.code for p in match.candidates] == [code]
+
+
 @pytest.mark.parametrize("text,codes", [
-    ("basmati rice", ["100610", "100620", "100630", "100640"]),
+    # "rice papers" (190590) shares the word, as in the real list.
+    ("basmati rice", ["100610", "100620", "100630", "100640", "190590"]),
     ("cashew nuts", ["080131", "080132"]),
 ])
 def test_close_matches_become_candidates(text, codes):

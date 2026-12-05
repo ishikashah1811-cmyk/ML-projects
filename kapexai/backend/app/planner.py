@@ -115,8 +115,26 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData, answers: Answ
                 if match.product or match.candidates:
                     product, candidates = match.product, match.candidates
                     break
+        product, candidates = _with_suggestion(product, candidates, reading, ref)
 
     return Intent(query, direction, home, assumed, product, counterpart, candidates, declined)
+
+
+def _with_suggestion(product: Product | None, candidates: tuple[Product, ...], reading: Reading,
+                     ref: ReferenceData) -> tuple[Product | None, tuple[Product, ...]]:
+    """Weighs the reader's suggested HS code against the word search. The suggestion is never
+    taken on its own: it is offered first among the choices, and a search result it disagrees
+    with is asked about too. When the search had a single unsure answer and the suggestion is
+    that same product, the two agree, and it is taken."""
+    code = reading.hs_code.strip()
+    suggested = ref.product(code) if code else None
+    if suggested is None or suggested == product:
+        return product, candidates
+    if product is None and candidates == (suggested,):
+        return suggested, ()
+    if product is not None:
+        return None, (suggested, product)
+    return None, (suggested, *(p for p in candidates if p != suggested))
 
 
 def trade_queries(intent: Intent) -> list[TradeQuery]:

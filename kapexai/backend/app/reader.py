@@ -52,6 +52,10 @@ or clearly implies it; otherwise leave it empty. Do not guess.
 abroad, unknown when it is not clear.
 - product: the goods in a few plain words, as a customs officer would describe them, \
 e.g. "fresh mangoes", "frozen shrimp", "cotton T-shirts".
+- hs_code: the six-digit HS code of that product, only if you are sure of it, e.g. \
+"080450" for fresh mangoes. Leave it empty for services or when you are not sure. The \
+user is asked to confirm it, so never use a code for a different product that is merely \
+an ingredient or a material of theirs.
 - home_country: where the user's business is based.
 - counterpart_country: the country they want to sell to, or buy from.
 Write countries as ISO 3166-1 alpha-3 codes. A city or region counts as its country \
@@ -63,6 +67,7 @@ class Reading(BaseModel):
     reason: str = Field(description="Shown to the user when the request is out of scope.")
     direction: Literal["export", "import", "unknown"]
     product: str = Field(description="The goods in a few plain words, or empty.")
+    hs_code: str = Field(default="", description="Six-digit HS code of the product if sure, or empty.")
     home_country: str = Field(description="ISO 3166-1 alpha-3 code, or empty.")
     counterpart_country: str = Field(description="ISO 3166-1 alpha-3 code, or empty.")
 

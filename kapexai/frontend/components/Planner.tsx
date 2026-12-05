@@ -4,22 +4,17 @@ import { useEffect, useRef, useState } from "react";
 
 import { PlanError, requestIntake, requestPlan } from "@/lib/api";
 import { type Values, mergeAnswers } from "@/lib/intake";
+import { LANGS, STRINGS } from "@/lib/i18n";
 import { normalizePlan, planKey } from "@/lib/plan";
 import type { Answers, Intake, Plan } from "@/lib/types";
 import sample from "@/mocks/sample-plan.json";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { useLang } from "./LangProvider";
 import { Logo } from "./Logo";
 import { type PlanContext, PlanView } from "./PlanView";
 import { Questions } from "./Questions";
 
 const SAMPLE_PLAN = normalizePlan(sample as Plan);
-
-const EXAMPLES = [
-  "Start a papad business from home in my city",
-  "Sell handmade candles across India online",
-  "Export Alphonso mangoes from India to Dubai",
-  "Import cashew nuts from Vietnam",
-];
 
 type State =
   | { status: "idle" }
@@ -30,6 +25,7 @@ type State =
   | { status: "done"; plan: Plan; sample: boolean; context: PlanContext | null };
 
 export function Planner() {
+  const { t, lang, setLang } = useLang();
   const [query, setQuery] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
   const controller = useRef<AbortController | null>(null);
@@ -57,9 +53,9 @@ export function Planner() {
     controller.current = current;
     setState({ status: "reading" });
     try {
-      const intake = await requestIntake(text, answers, current.signal);
+      const intake = await requestIntake(text, answers, lang, current.signal);
       if (intake.status === "out_of_scope") {
-        setState({ status: "error", message: intake.message ?? "KapexAI can't help with this request." });
+        setState({ status: "error", message: intake.message ?? t.declined });
         return;
       }
       if (intake.questions.length > 0) {
@@ -68,12 +64,12 @@ export function Planner() {
         return;
       }
       setState({ status: "planning" });
-      const plan = normalizePlan(await requestPlan(text, answers, current.signal));
+      const plan = normalizePlan(await requestPlan(text, answers, lang, current.signal));
       const context = { query: text, answers, understood: intake.understood };
       setState({ status: "done", plan, sample: false, context });
     } catch (error) {
       if (current.signal.aborted) return;
-      const message = error instanceof PlanError ? error.message : "Something went wrong. Please try again.";
+      const message = error instanceof PlanError ? error.message : t.failed;
       setState({ status: "error", message });
     }
   }
@@ -81,7 +77,7 @@ export function Planner() {
   function start() {
     const text = query.trim();
     if (text.length < 3) {
-      setState({ status: "error", message: "Please describe your idea in a few more words." });
+      setState({ status: "error", message: t.tooShort });
       return;
     }
     advance(text, {});
@@ -113,13 +109,27 @@ export function Planner() {
           <a className="wordmark" href="/">
             <Logo size={32} />
             <span className="brand">KapexAI</span>
-            <span className="brand-sub">Small business advisory</span>
+            <span className="brand-sub">{t.brandSub}</span>
           </a>
           <nav className="topnav" aria-label="Site">
-            <a href="#how">How it works</a>
+            <a href="#how">{t.howItWorks}</a>
             <button type="button" className="link" onClick={showSample}>
-              Sample report
+              {t.sampleReport}
             </button>
+            <div className="lang-switch" role="group" aria-label={t.language}>
+              {LANGS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  lang={l}
+                  aria-pressed={lang === l}
+                  className={lang === l ? "is-on" : undefined}
+                  onClick={() => setLang(l)}
+                >
+                  {STRINGS[l].langName}
+                </button>
+              ))}
+            </div>
           </nav>
         </div>
       </header>
@@ -127,17 +137,13 @@ export function Planner() {
       <main className="page">
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow">For businesses in India</p>
-            <h1>Turn your business idea into a clear plan</h1>
-            <p className="lede">
-              Papad made at home for your neighbourhood, candles sold online across India, or mangoes shipped
-              abroad: tell us your idea. You get an honest assessment and a step-by-step plan, with the
-              registrations you need and the first thing to do.
-            </p>
+            <p className="eyebrow">{t.eyebrow}</p>
+            <h1>{t.heroTitle}</h1>
+            <p className="lede">{t.lede}</p>
             <ul className="assurances">
-              <li>Plans for selling in your city, across India, or abroad</li>
-              <li>Export and import figures from UN Comtrade, each footnoted to its source</li>
-              <li>What we could not verify is listed, never guessed</li>
+              {t.assurances.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ul>
           </div>
 
@@ -148,16 +154,16 @@ export function Planner() {
               start();
             }}
           >
-            <h2 className="brief-title">Request your report</h2>
-            <p className="muted">Takes about a minute. No account needed.</p>
-            <label htmlFor="query">What business do you want to start or grow?</label>
+            <h2 className="brief-title">{t.briefTitle}</h2>
+            <p className="muted">{t.briefNote}</p>
+            <label htmlFor="query">{t.queryLabel}</label>
             <textarea
               id="query"
               ref={input}
               rows={4}
               maxLength={2000}
               value={query}
-              placeholder="e.g. I want to start a papad business from home in Indore"
+              placeholder={t.queryPlaceholder}
               aria-describedby="query-help"
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -165,22 +171,15 @@ export function Planner() {
               }}
             />
             <p id="query-help" className="brief-help">
-              Say what you make or sell, and where: your city, across India, or abroad. We&rsquo;ll ask
-              about anything missing.
+              {t.queryHelp}
             </p>
             <button type="submit" className="primary" disabled={busy}>
-              Get my report
+              {t.submit}
             </button>
 
             <div aria-live="polite" ref={status} className="status">
-              {state.status === "reading" && <Waiting message="Reviewing your request…" onCancel={cancel} />}
-              {state.status === "planning" && (
-                <Waiting
-                  message="Preparing your report…"
-                  note="This can take a minute."
-                  onCancel={cancel}
-                />
-              )}
+              {state.status === "reading" && <Waiting message={t.reading} onCancel={cancel} />}
+              {state.status === "planning" && <Waiting message={t.planning} note={t.planningNote} onCancel={cancel} />}
               {state.status === "error" && (
                 <p role="alert" className="error">
                   {state.message}
@@ -189,9 +188,9 @@ export function Planner() {
             </div>
 
             <div className="examples">
-              <span className="muted">Examples</span>
+              <span className="muted">{t.examples}</span>
               <ul>
-                {EXAMPLES.map((example) => (
+                {t.exampleQueries.map((example) => (
                   <li key={example}>
                     <button
                       type="button"
@@ -226,8 +225,7 @@ export function Planner() {
               key={planKey(state.plan)}
               fallback={(error) => (
                 <p role="alert" className="error">
-                  We got your plan but could not show it ({error.message}). If you just updated KapexAI,
-                  restart the backend window, then make the plan again.
+                  {t.cannotShow(error.message)}
                 </p>
               )}
             >
@@ -242,46 +240,23 @@ export function Planner() {
       <footer className="site-foot">
         <div className="site-foot-inner">
           <p>
-            <strong>KapexAI</strong> &middot; Small business advisory, India
+            <strong>KapexAI</strong> &middot; {t.footBrand}
           </p>
-          <p>Trade figures: UN Comtrade. Guidance only, not legal, tax or financial advice.</p>
+          <p>{t.footNote}</p>
         </div>
       </footer>
     </>
   );
 }
 
-const STEPS: [string, string][] = [
-  [
-    "Describe your idea",
-    "A sentence or two: what you make or sell, and where you want to sell it. If something is unclear, we ask.",
-  ],
-  [
-    "We plan your path",
-    "In your city or across India: registrations, pricing and first customers. For export or import, we also check the official trade figures in UN Comtrade.",
-  ],
-  [
-    "You get an advisory report",
-    "Our assessment, the key numbers, a step-by-step plan and the main risks. Save it as a PDF to share.",
-  ],
-];
-
-const CONTENTS: [string, string][] = [
-  ["Our assessment", "A clear verdict on the idea, with the reasons and the biggest risks"],
-  ["The market in numbers", "For export and import: trade value, growth and your market’s share, charted"],
-  ["Your action plan", "Steps in order, each with a first action and a finish line"],
-  ["Strategic analysis", "Frameworks such as SWOT, applied to your idea"],
-  ["What we could not verify", "The gaps to check yourself before you commit money"],
-  ["Sources", "Every figure with its source, period and retrieval date"],
-];
-
 function Intro({ onSample }: { onSample: () => void }) {
+  const { t } = useLang();
   return (
     <div className="intro">
       <section id="how" className="intro-block" aria-labelledby="how-title">
-        <h2 id="how-title">How it works</h2>
+        <h2 id="how-title">{t.howItWorks}</h2>
         <ol className="how-steps">
-          {STEPS.map(([title, text], i) => (
+          {t.howSteps.map(([title, text], i) => (
             <li key={title}>
               <span className="how-num" aria-hidden="true">
                 {i + 1}
@@ -294,10 +269,10 @@ function Intro({ onSample }: { onSample: () => void }) {
       </section>
 
       <section className="intro-block" aria-labelledby="contents-title">
-        <h2 id="contents-title">What your report includes</h2>
-        <p className="muted">The same structure every time, so you can compare ideas side by side.</p>
+        <h2 id="contents-title">{t.contentsTitle}</h2>
+        <p className="muted">{t.contentsNote}</p>
         <ol className="contents">
-          {CONTENTS.map(([title, text]) => (
+          {t.contents.map(([title, text]) => (
             <li key={title}>
               <div>
                 <strong>{title}</strong>
@@ -308,7 +283,7 @@ function Intro({ onSample }: { onSample: () => void }) {
         </ol>
         <p className="intro-cta">
           <button type="button" className="link" onClick={onSample}>
-            See a sample report
+            {t.seeSample}
           </button>
         </p>
       </section>
@@ -317,6 +292,7 @@ function Intro({ onSample }: { onSample: () => void }) {
 }
 
 function Waiting({ message, note, onCancel }: { message: string; note?: string; onCancel: () => void }) {
+  const { t } = useLang();
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -328,12 +304,12 @@ function Waiting({ message, note, onCancel }: { message: string; note?: string; 
       <span className="spinner" aria-hidden="true" />
       <div>
         <p>
-          {message} <span aria-hidden="true">{seconds}s</span>
+          {message} <span aria-hidden="true">{t.seconds(seconds)}</span>
         </p>
         {note && <p className="muted">{note}</p>}
       </div>
       <button type="button" className="link" onClick={onCancel}>
-        Cancel
+        {t.cancel}
       </button>
     </div>
   );

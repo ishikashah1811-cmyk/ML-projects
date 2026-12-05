@@ -32,8 +32,11 @@
   --bar-focus: #4343cc;
   --bar-other: #a9acc2;
   --shadow: 0 1px 2px rgb(12 12 22 / 0.04), 0 10px 30px -16px rgb(12 12 22 / 0.16);
-  --serif: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, ui-serif, "Times New Roman", serif;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* The Devanagari faces come after the Latin ones, so Hindi text uses them and English text does not. */
+  --serif: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, ui-serif, "Times New Roman",
+    "Noto Serif Devanagari", "Kohinoor Devanagari", "Nirmala UI", Mangal, serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", Mangal, sans-serif;
   --sheet-pad: 56px;
   color-scheme: light;
 }
@@ -167,10 +170,49 @@ button {
   text-decoration: underline;
 }
 
+/* Devanagari letters join along a top line; spacing them out breaks the words apart. */
+:lang(hi) * {
+  letter-spacing: normal !important;
+}
+
+.lang-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.lang-switch button {
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lang-switch button.is-on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.lang-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (max-width: 560px) {
   .brand-sub,
   .topnav a {
     display: none;
+  }
+
+  .topnav {
+    gap: 12px;
   }
 }
 
@@ -750,6 +792,10 @@ button {
   .brief {
     padding: 22px 20px;
   }
+}
+
+.lang-note .text-btn {
+  font-weight: 600;
 }
 
 .banner {
@@ -2078,6 +2124,7 @@ button {
   .plan-nav,
   .ask-box,
   .print-btn,
+  .lang-note,
   .change .text-btn,
   .change-form,
   .section-tools,

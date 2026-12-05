@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.language import tr
 from app.planner import NOT_SURE, OTHER_PRODUCT, Answers, Direction, Intent
 from app.reference import Country, ReferenceData
 
@@ -96,9 +97,11 @@ def questions_for(intent: Intent, ref: ReferenceData, answers: Answers | None = 
     For export and import, the product is required and the market is not. Questions the user
     already answered are not asked again."""
     answers = answers or Answers()
+    lang = intent.language
     if not intent.direction_known:
         return [Question(id="direction", kind="choice", required=True,
-                         text="Where do you want to sell?", options=DIRECTIONS)]
+                         text=tr("Where do you want to sell?", lang),
+                         options=[Option(value=o.value, label=tr(o.label, lang)) for o in DIRECTIONS])]
     if not intent.trade:
         return []
     out = []
@@ -106,26 +109,27 @@ def questions_for(intent: Intent, ref: ReferenceData, answers: Answers | None = 
         if intent.product_candidates:
             out.append(Question(
                 id="product", kind="choice", required=True,
-                text="Which of these is your product?",
+                text=tr("Which of these is your product?", lang),
                 options=[Option(value=p.code, label=f"{p.description} (HS {p.code})")
                          for p in intent.product_candidates]
-                + [Option(value=OTHER_PRODUCT, label="None of these (we will plan without trade figures)")],
+                + [Option(value=OTHER_PRODUCT,
+                          label=tr("None of these (we will plan without trade figures)", lang))],
             ))
         else:
             out.append(Question(
                 id="product_query", kind="text", required=True,
-                text="We could not match your product to a trade code. Describe it in a few words, "
-                     "for example 'frozen shrimp' or 'cotton T-shirts'.",
+                text=tr("We could not match your product to a trade code. Describe it in a few words, "
+                        "for example 'frozen shrimp' or 'cotton T-shirts'.", lang),
             ))
 
     if intent.counterpart is None and not answers.market:
         selling = intent.direction == "export"
         out.append(Question(
             id="market", kind="choice", required=False,
-            text="Which country do you want to sell to?" if selling
-            else "Which country do you want to buy from?",
-            options=[Option(value=NOT_SURE, label="Not sure yet (we will show the biggest "
-                                                  + ("buyers)" if selling else "suppliers)"))]
+            text=tr("Which country do you want to sell to?" if selling
+                    else "Which country do you want to buy from?", lang),
+            options=[Option(value=NOT_SURE, label=tr("Not sure yet (we will show the biggest buyers)" if selling
+                                                     else "Not sure yet (we will show the biggest suppliers)", lang))]
             + _countries(ref.partners, exclude=intent.home),
             default=NOT_SURE,
         ))

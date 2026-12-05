@@ -12,6 +12,16 @@ There are three paths, and the plan follows the one the user is on:
 
 The business is always in India; a request about a business elsewhere is declined politely.
 
+## Languages
+
+KapexAI works in English and Hindi (`app/language.py`, `frontend/lib/i18n.ts`):
+- Requests can be written in English, Hindi or a mix, whatever language is chosen.
+- The plan and the follow-up answers are written by the LLM in the chosen language.
+- The text code writes (questions, notes, disclaimers, fallback titles, error messages) has a Hindi version for each English one. A test fails if a new one has none.
+- The number rule holds in Hindi too: the verifier deletes Devanagari digits and Hindi amount words (हज़ार, लाख, करोड़, प्रतिशत, फ़ीसदी), and splits sentences at `।` as well as `.`.
+- In Hindi, the website shows figures in the Indian system ("2.7 करोड़ USD", "2,70,06,969 USD") and dates as "5 दिसंबर 2026".
+- Product descriptions and country names come from UN Comtrade's official lists and stay in English, as do fact labels and the gaps a fetcher reports.
+
 ## Core rule
 
 The LLM never types a number from data. It writes `{fact_id}` placeholders, and code swaps in the real value from a fetched `Fact`. The verifier drops anything that does not map to a fact.
@@ -184,7 +194,7 @@ Edit `.env` by hand for everything else.
 
 ### API
 
-Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional, and each field in it is optional:
+Both endpoints take `{"query": "...", "answers": {...}, "language": "en"}`. `language` is `en` (the default) or `hi`: the questions, the plan and messages are written in it. `answers` is optional, and each field in it is optional:
 
 | field | values |
 |---|---|
@@ -208,7 +218,7 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 
 **`GET /countries`** returns Comtrade's lists as `reporters` and `partners` (value and label), for changing the market after a plan.
 
-**`POST /ask`** takes `{"plan": <Plan JSON>, "question": "...", "history": [{"question": "...", "answer": "..."}]}` (history is optional, at most six earlier turns). It returns `status` (`answered`, `out_of_scope` or `no_answer`) and `answer`, which may hold `{fact_id}` placeholders for the plan's facts. 503 when the LLM cannot be reached.
+**`POST /ask`** takes `{"plan": <Plan JSON>, "question": "...", "history": [{"question": "...", "answer": "..."}], "language": "hi"}` (history is optional, at most six earlier turns; without `language`, the answer is in the plan's language). It returns `status` (`answered`, `out_of_scope` or `no_answer`) and `answer`, which may hold `{fact_id}` placeholders for the plan's facts. 503 when the LLM cannot be reached.
 
 ## Build order
 
@@ -225,7 +235,7 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 
 The look is a light, printed advisory report rather than a chat app: an off-white page, serif headings (Georgia or the system serif, no web fonts) and sans-serif body text. The brand palette (Medium Slate Blue `#6666ff`, Periwinkle `#b8baff`, Columbia Blue `#c9e8ff`, Rich Black `#0c0c16`, Celadon `#b9f0d7`) shows as deeper shades for text and links, and as light tints behind them. Tokens are at the top of `app/globals.css`, and every text pair passes WCAG AA. The report sits on a white sheet with numbered sections. The steps are a timeline, and a sticky bar holds the section tabs and a progress ring. Animations are off when the system asks for reduced motion.
 
-The landing page presents the service: a top bar (How it works, Sample report), a short pitch with what the report rests on, and a "Request your report" form. Below them are "How it works" and "What your report includes", which hide once there is a result to show.
+The landing page presents the service: a top bar (How it works, Sample report, and an English | हिंदी switch remembered in the browser), a short pitch with what the report rests on, and a "Request your report" form. Below them are "How it works" and "What your report includes", which hide once there is a result to show.
 
 "Get my report" first sends the query to `POST /intake`:
 
@@ -238,6 +248,7 @@ The landing page presents the service: a top bar (How it works, Sample report), 
 - Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 
 - The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date, the path and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a paper report: every step open, sources as footnotes, and the page around the report, its buttons, tabs and questions box left out.
+- If the language is switched after a report is made, the report stays as it was written and offers to make it again in the new language.
 - **This plan is for** shows the path in one line ("Selling papad in Indore", "Exporting Mangoes (HS 080450) from India to United Arab Emirates"). **Change** edits it (the path, the product in your own words, the city for a local plan, the market from Comtrade's list for a trade plan) and makes a new plan.
 - The **summary** comes first, then **Our assessment**: the verdict, its headline, "Why" and "Biggest risks". A call with no figures behind it (local and national plans) says it rests on experience with similar businesses, not on market figures.
 - **The market in numbers**: tiles for the total, the change from the previous year and the target market's share (computed from two sourced facts, both cited), and a bar chart of partner countries with the target highlighted. Hover or focus a bar for the exact figure; "Show as table" gives the same data as a table.

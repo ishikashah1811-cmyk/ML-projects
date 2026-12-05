@@ -1,20 +1,27 @@
 // Pure helpers for showing a Plan. No React here, so they can be tested with node --test.
 
+import { DATE_LOCALE, type Lang, NUMBER_LOCALE, STRINGS } from "./i18n.ts";
 import type { Fact, Plan, Step, Verdict } from "./types";
 
 /** Same words as the backend's VERDICT_LABELS. */
-export const VERDICT_LABELS: Record<Verdict, string> = {
-  promising: "Promising",
-  promising_if: "Promising, with conditions",
-  hard: "Hard",
-  unclear: "Not enough data to judge",
-};
+export const VERDICT_LABELS: Record<Verdict, string> = STRINGS.en.verdicts;
 
-const LONG_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+/** One formatter per language and kind, made when first needed. */
+function formatter<T>(make: (lang: Lang) => T): (lang: Lang) => T {
+  const made = new Map<Lang, T>();
+  return (lang) => {
+    if (!made.has(lang)) made.set(lang, make(lang));
+    return made.get(lang)!;
+  };
+}
 
-/** For the report header, in the reader's own time zone: "4 December 2026". */
-export function longDate(date: Date): string {
-  return LONG_DATE.format(date);
+const longDates = formatter(
+  (lang) => new Intl.DateTimeFormat(DATE_LOCALE[lang], { day: "numeric", month: "long", year: "numeric" }),
+);
+
+/** For the report header, in the reader's own time zone: "4 December 2026", "4 दिसंबर 2026". */
+export function longDate(date: Date, lang: Lang = "en"): string {
+  return longDates(lang).format(date);
 }
 
 const PLACEHOLDER_RE = /\{([a-z0-9_]+)\}/g;
@@ -37,27 +44,29 @@ export function splitFacts(text: string, facts: Record<string, Fact>): Segment[]
   return out;
 }
 
-const EXACT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const SHORT = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  compactDisplay: "long",
-  maximumFractionDigits: 1,
-});
+const exacts = formatter((lang) => new Intl.NumberFormat(NUMBER_LOCALE[lang], { maximumFractionDigits: 2 }));
+const shorts = formatter(
+  (lang) =>
+    new Intl.NumberFormat(NUMBER_LOCALE[lang], { notation: "compact", compactDisplay: "long", maximumFractionDigits: 1 }),
+);
 
-/** Same as the backend's short_number(): "27 million" from a million up, every digit below. */
-export function shortNumber(value: number): string {
+/**
+ * Same as the backend's short_number(): "27 million" from a million up, every digit below.
+ * In Hindi, the Indian system: "2.7 करोड़".
+ */
+export function shortNumber(value: number, lang: Lang = "en"): string {
   const size = Math.abs(value);
-  return size >= 1e6 && size < 1e15 ? SHORT.format(value) : EXACT.format(value);
+  return size >= 1e6 && size < 1e15 ? shorts(lang).format(value) : exacts(lang).format(value);
 }
 
 /** Same as the backend's Fact.display(), for reading: "27 million USD (2025)". */
-export function displayFact(fact: Fact): string {
-  return `${shortNumber(fact.value)} ${fact.unit} (${fact.data_period})`;
+export function displayFact(fact: Fact, lang: Lang = "en"): string {
+  return `${shortNumber(fact.value, lang)} ${fact.unit} (${fact.data_period})`;
 }
 
 /** Same as the backend's Fact.exact(), every digit: "27,006,969.36 USD (2025)". */
-export function exactFact(fact: Fact): string {
-  return `${EXACT.format(fact.value)} ${fact.unit} (${fact.data_period})`;
+export function exactFact(fact: Fact, lang: Lang = "en"): string {
+  return `${exacts(lang).format(fact.value)} ${fact.unit} (${fact.data_period})`;
 }
 
 /** 1-based footnote number for each fact, in the order the plan lists them. */
@@ -105,6 +114,7 @@ export function normalizePlan(plan: Plan): Plan {
   return {
     ...plan,
     direction: plan.direction ?? "export",
+    language: plan.language ?? "en",
     summary: plan.summary ?? "",
     assessment: plan.assessment
       ? {
@@ -190,31 +200,27 @@ export function market(plan: Plan): Market | null {
   };
 }
 
-const PERCENT = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+const percents = formatter(
+  (lang) => new Intl.NumberFormat(NUMBER_LOCALE[lang], { style: "percent", maximumFractionDigits: 1 }),
+);
 
 /** 0.033 -> "3.3%". */
-export function percent(fraction: number): string {
-  return PERCENT.format(fraction);
+export function percent(fraction: number, lang: Lang = "en"): string {
+  return percents(lang).format(fraction);
 }
 
 // ---------- follow-up questions ----------
 
-/** Questions to offer before the user has typed one. */
 /** A sample question for the empty box, in the words of the user's path. */
-export function askExample(plan: Plan): string {
-  if (plan.direction === "local") return "e.g. Can I sell from home without a shop?";
-  if (plan.direction === "national") return "e.g. Do I need GST to sell on Amazon?";
-  return "e.g. Do I need a cold store at the port?";
+export function askExample(plan: Plan, lang: Lang = "en"): string {
+  return STRINGS[lang].askExample[plan.direction];
 }
 
-export function suggestedQuestions(plan: Plan): string[] {
+/** Questions to offer before the user has typed one. */
+export function suggestedQuestions(plan: Plan, lang: Lang = "en"): string[] {
+  const q = STRINGS[lang].suggested;
   const focus = market(plan)?.bars.find((b) => b.focus);
-  return [
-    "What should I do this week?",
-    "Which documents do I need, and in what order?",
-    ...(focus ? [`How does ${focus.partner} compare with the other markets?`] : []),
-    "What could go wrong, and how do I avoid it?",
-  ];
+  return [q.week, q.documents, ...(focus ? [q.compare(focus.partner)] : []), q.wrong];
 }
 
 // ---------- checklist ----------

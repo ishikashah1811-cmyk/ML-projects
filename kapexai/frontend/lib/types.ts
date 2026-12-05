@@ -64,6 +64,8 @@ export interface Plan {
   query: string;
   /** Older backends planned trade only; they send no direction, which reads as export. */
   direction: Path;
+  /** The language the backend wrote the plan in. Older backends send none: English. */
+  language: "en" | "hi";
   title: string;
   summary: string;
   /** Null when the model wrote no usable call, or the backend is older than assessments. */

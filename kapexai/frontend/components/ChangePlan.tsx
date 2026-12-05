@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 
 import { PlanError, requestCountries } from "@/lib/api";
-import { type Changes, PATH_LABELS, forLine, isTrade, replanAnswers } from "@/lib/intake";
-import type { Answers, Countries, Path, Understood } from "@/lib/types";
+import { type Changes, PATHS, forLine, isTrade, replanAnswers } from "@/lib/intake";
+import type { Answers, Countries, Understood } from "@/lib/types";
+import { useLang } from "./LangProvider";
 
 /** The country lists are the same for every plan: download them once per page. */
 let countriesOnce: Promise<Countries> | null = null;
@@ -17,17 +18,18 @@ interface Props {
 
 /** What the plan is for, in one line, and a form to change it and plan again. */
 export function ChangePlan({ understood: u, answers, onSubmit }: Props) {
+  const { t, lang } = useLang();
   const [open, setOpen] = useState(false);
 
   return (
-    <section className="change" aria-label="What this plan is for">
+    <section className="change" aria-label={t.whatFor}>
       <p className="for-line">
-        {forLine(u).map((part, i) => (part.strong ? <strong key={i}>{part.text}</strong> : <span key={i}>{part.text}</span>))}
+        {forLine(u, lang).map((part, i) => (part.strong ? <strong key={i}>{part.text}</strong> : <span key={i}>{part.text}</span>))}
         {!open && (
           <>
             {" "}
             <button type="button" className="text-btn" aria-expanded={false} onClick={() => setOpen(true)}>
-              Change
+              {t.change}
             </button>
           </>
         )}
@@ -43,13 +45,12 @@ export function ChangePlan({ understood: u, answers, onSubmit }: Props) {
   );
 }
 
-const PATHS: Path[] = ["local", "national", "export", "import"];
-
 function ChangeForm({ understood: u, onSubmit, onCancel }: {
   understood: Understood;
   onSubmit: (changes: Changes) => void;
   onCancel: () => void;
 }) {
+  const { t, lang } = useLang();
   const initial: Changes = {
     direction: u.direction,
     product: "",
@@ -71,16 +72,16 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
   useEffect(() => {
     if (!trade || countries) return;
     let live = true;
-    (countriesOnce ??= requestCountries())
+    (countriesOnce ??= requestCountries(lang))
       .then((c) => live && setCountries(c))
       .catch((e: unknown) => {
         countriesOnce = null;
-        if (live) setError(e instanceof PlanError ? e.message : "Could not load the country lists.");
+        if (live) setError(e instanceof PlanError ? e.message : t.countriesFailed);
       });
     return () => {
       live = false;
     };
-  }, [trade, countries]);
+  }, [trade, countries, lang, t]);
 
   return (
     <form
@@ -91,7 +92,7 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
       }}
     >
       <fieldset className="field">
-        <legend>Where you sell</legend>
+        <legend>{t.whereYouSell}</legend>
         <div className="segmented">
           {PATHS.map((d) => (
             <label key={d} className={changes.direction === d ? "is-on" : undefined}>
@@ -102,45 +103,45 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
                 checked={changes.direction === d}
                 onChange={() => set({ direction: d })}
               />
-              {PATH_LABELS[d]}
+              {t.pathShort[d]}
             </label>
           ))}
         </div>
       </fieldset>
 
       <div className="field">
-        <label htmlFor="change-product">What you sell</label>
+        <label htmlFor="change-product">{t.whatYouSell}</label>
         <input
           id="change-product"
           type="text"
           maxLength={200}
           value={changes.product}
-          placeholder={known ? `Keep: ${known}` : "Describe your product"}
+          placeholder={known ? t.keep(known) : t.describeProduct}
           onChange={(e) => set({ product: e.target.value })}
         />
       </div>
 
       {changes.direction === "local" && (
         <div className="field">
-          <label htmlFor="change-city">Your city or town</label>
+          <label htmlFor="change-city">{t.cityLabel}</label>
           <input
             id="change-city"
             type="text"
             maxLength={80}
             value={changes.city}
-            placeholder="For example, Indore"
+            placeholder={t.cityPlaceholder}
             onChange={(e) => set({ city: e.target.value })}
           />
         </div>
       )}
 
       {trade && error && <p className="error">{error}</p>}
-      {trade && !countries && !error && <p className="muted">Loading the country list…</p>}
+      {trade && !countries && !error && <p className="muted">{t.loadingCountries}</p>}
       {trade && countries && (
         <div className="field">
-          <label htmlFor="change-market">{changes.direction === "export" ? "Selling to" : "Buying from"}</label>
+          <label htmlFor="change-market">{changes.direction === "export" ? t.sellingTo : t.buyingFrom}</label>
           <select id="change-market" value={changes.market} onChange={(e) => set({ market: e.target.value })}>
-            <option value="not_sure">Not sure yet: show me the biggest markets</option>
+            <option value="not_sure">{t.notSureMarket}</option>
             {countries.partners.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -152,10 +153,10 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
 
       <div className="intake-actions">
         <button type="submit" className="primary" disabled={!changed}>
-          Update the report
+          {t.update}
         </button>
         <button type="button" className="link" onClick={onCancel}>
-          Cancel
+          {t.cancel}
         </button>
       </div>
     </form>

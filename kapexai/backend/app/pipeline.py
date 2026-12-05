@@ -9,6 +9,8 @@ from app.fetchers import ComtradeFetcher
 from app.fetchers.base import FactBook, FetchError, TradeFetcher
 from app.generator import ActionPathGenerator, DraftGenerator
 from app.intake import Countries, Intake, countries, questions_for, understood
+from app.language import DEFAULT_LANGUAGE, Language, tr
+from app.language import scope_note as scope_text
 from app.llm import BadOutputError, LLMError, RefusalError, settings_from_env
 from app.planner import INDIA, Answers, Intent, build_intent, intent_gaps, trade_queries
 from app.reader import DECLINED_REASON, OUTSIDE_INDIA_REASON, LLMReader, Reader, Reading, RuleReader
@@ -32,9 +34,7 @@ def scope_note(intent: Intent, facts: Mapping[str, Fact]) -> str | None:
     """Trade figures are for a whole HS code, which can be broader than what the user sells."""
     if intent.product is None or not facts:
         return None
-    p = intent.product
-    return (f"The trade figures are for HS code {p.code}, \"{p.description}\". "
-            "That can be broader than your product.")
+    return scope_text(intent.product.code, intent.product.description, intent.language)
 
 
 class PlanningFailed(RuntimeError):
@@ -72,7 +72,7 @@ def gather_facts(intent: Intent, fetcher: TradeFetcher) -> Evidence:
         except FetchError as e:
             log.warning("fetch failed: %s", e)
             gaps.append(FETCH_FAILED_GAP)
-    return Evidence(intent, book.facts, gaps)
+    return Evidence(intent, book.facts, [tr(g, intent.language) for g in gaps])
 
 
 @dataclass
@@ -96,21 +96,23 @@ class PlanPipeline:
         reader = self.reader or RuleReader(self.reference.get())
         return reader.read(query)
 
-    def understand(self, query: str, answers: Answers | None = None) -> Intent:
+    def understand(self, query: str, answers: Answers | None = None,
+                   language: Language = DEFAULT_LANGUAGE) -> Intent:
         """Raises OutOfScope, or UnknownAnswer if an answer is not in Comtrade's lists."""
         reading = self.read(query)
         if not reading.in_scope:
-            raise OutOfScope(reading.reason)
+            raise OutOfScope(tr(reading.reason, language))
         ref = self.reference.get()
         home = reading.home_country.strip()
         if home and ref.country(home) not in (None, ref.country(INDIA)):
-            raise OutOfScope(OUTSIDE_INDIA_REASON)
-        return build_intent(query, reading, ref, answers)
+            raise OutOfScope(tr(OUTSIDE_INDIA_REASON, language))
+        return build_intent(query, reading, ref, answers, language)
 
-    def intake(self, query: str, answers: Answers | None = None) -> Intake:
+    def intake(self, query: str, answers: Answers | None = None,
+               language: Language = DEFAULT_LANGUAGE) -> Intake:
         """What we understood and what to ask. Fetches no trade data and writes no plan."""
         try:
-            intent = self.understand(query, answers)
+            intent = self.understand(query, answers, language)
         except OutOfScope as e:
             return Intake(query=query, status="out_of_scope", message=e.reason, understood=None,
                           questions=[])
@@ -121,13 +123,15 @@ class PlanPipeline:
     def countries(self) -> Countries:
         return countries(self.reference.get())
 
-    def facts(self, query: str, answers: Answers | None = None) -> Evidence:
-        return gather_facts(self.understand(query, answers), self.fetcher)
+    def facts(self, query: str, answers: Answers | None = None,
+              language: Language = DEFAULT_LANGUAGE) -> Evidence:
+        return gather_facts(self.understand(query, answers, language), self.fetcher)
 
-    def run(self, query: str, answers: Answers | None = None) -> PlanResult:
+    def run(self, query: str, answers: Answers | None = None,
+            language: Language = DEFAULT_LANGUAGE) -> PlanResult:
         """Asks again, with the reasons, when a draft is unusable or the verifier had to drop
-        content; keeps the plan that lost the least."""
-        evidence = self.facts(query, answers)
+        content; keeps the plan that lost the least. The plan is written in `language`."""
+        evidence = self.facts(query, answers, language)
         intent, facts, gaps = evidence.intent, evidence.facts, evidence.gaps
 
         best: PlanResult | None = None
@@ -135,11 +139,12 @@ class PlanPipeline:
         for attempt in range(1, self.max_attempts + 1):
             try:
                 draft = self.generator.generate(intent, facts, gaps, feedback)
-                plan, report = verify(draft, facts, query=query, gaps=gaps, direction=intent.direction)
+                plan, report = verify(draft, facts, query=query, gaps=gaps, direction=intent.direction,
+                                      language=language)
             except RefusalError as e:
                 if best is not None:
                     break
-                raise OutOfScope(DECLINED_REASON) from e
+                raise OutOfScope(tr(DECLINED_REASON, language)) from e
             except BadOutputError as e:
                 feedback = str(e)
             except VerificationError as e:

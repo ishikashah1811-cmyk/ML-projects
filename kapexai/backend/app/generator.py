@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from app.draft import ActionPathDraft, PlanDraft
+from app.language import WRITE_IN
 from app.llm import DEFAULT_MODEL, LLM, ClaudeLLM
 from app.planner import Intent
 from app.schemas import Fact
@@ -178,7 +179,7 @@ def build_prompt(intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
             "<previous_attempt_problems>\nYour previous draft was rejected:\n"
             f"{feedback}\nFix these in this draft.\n</previous_attempt_problems>"
         )
-    parts.append("Write the action path for this user.")
+    parts.append(f"Write the action path for this user. {WRITE_IN[intent.language]}")
     return "\n\n".join(parts)
 
 

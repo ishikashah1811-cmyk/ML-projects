@@ -4,7 +4,6 @@ import { useState } from "react";
 
 import {
   OTHER_PRODUCT,
-  PATH_NAMES,
   type Values,
   asRadio,
   canSkip,
@@ -13,6 +12,7 @@ import {
   missingRequired,
 } from "@/lib/intake";
 import type { Answers, Intake, Question, Understood } from "@/lib/types";
+import { useLang } from "./LangProvider";
 
 interface Props {
   intake: Intake;
@@ -23,13 +23,14 @@ interface Props {
 
 /** What the backend understood, and the follow-up questions it asked. */
 export function Questions({ intake, answers, busy, onSubmit }: Props) {
+  const { t } = useLang();
   const [values, setValues] = useState<Values>(() => initialValues(intake.questions, answers));
   const missing = missingRequired(intake.questions, values);
   const anyRequired = intake.questions.some((q) => q.required);
 
   return (
     <section className="intake" aria-labelledby="intake-title">
-      <h2 id="intake-title">A few details first</h2>
+      <h2 id="intake-title">{t.detailsFirst}</h2>
       {intake.understood && (
         <UnderstoodSummary understood={intake.understood} pathAsked={intake.questions.some((q) => q.id === "direction")} />
       )}
@@ -51,9 +52,9 @@ export function Questions({ intake, answers, busy, onSubmit }: Props) {
         ))}
         <div className="intake-actions">
           <button type="submit" className="primary" disabled={busy || missing.length > 0}>
-            {anyRequired ? "Continue" : "Prepare my report"}
+            {anyRequired ? t.continue : t.prepare}
           </button>
-          {missing.length > 0 && <p className="muted">Answer the questions marked required to continue.</p>}
+          {missing.length > 0 && <p className="muted">{t.answerRequired}</p>}
         </div>
       </form>
     </section>
@@ -61,14 +62,15 @@ export function Questions({ intake, answers, busy, onSubmit }: Props) {
 }
 
 function UnderstoodSummary({ understood: u, pathAsked }: { understood: Understood; pathAsked: boolean }) {
+  const { t } = useLang();
   const rows: [string, string][] = [];
   // While the path is being asked, the backend's reading of it is only a placeholder.
-  if (!pathAsked) rows.push(["Path", PATH_NAMES[u.direction]]);
-  rows.push(["What you sell", u.product_words || "Not said yet"]);
-  if (u.city) rows.push(["Where", u.city]);
+  if (!pathAsked) rows.push([t.pathLabel, t.paths[u.direction]]);
+  rows.push([t.whatYouSell, u.product_words || t.notSaidYet]);
+  if (u.city) rows.push([t.where, u.city]);
   if (!pathAsked && isTrade(u.direction)) {
-    rows.push(["Product code", u.product ? `${u.product.name} (HS ${u.product.key})` : "Not matched yet"]);
-    rows.push([u.direction === "export" ? "Selling to" : "Buying from", u.counterpart ? u.counterpart.name : "Not chosen"]);
+    rows.push([t.productCode, u.product ? `${u.product.name} (HS ${u.product.key})` : t.notMatched]);
+    rows.push([u.direction === "export" ? t.sellingTo : t.buyingFrom, u.counterpart ? u.counterpart.name : t.notChosen]);
   }
   return (
     <dl className="understood">
@@ -90,8 +92,9 @@ function Field({ question: q, value, onChange, skipped, onSkip }: {
   skipped: boolean;
   onSkip: (skip: boolean) => void;
 }) {
+  const { t } = useLang();
   const id = `q-${q.id}`;
-  const tag = q.required ? <span className="tag">required</span> : <span className="tag muted">optional</span>;
+  const tag = q.required ? <span className="tag">{t.required}</span> : <span className="tag muted">{t.optional}</span>;
 
   if (q.kind === "text") {
     const skippable = canSkip(q);
@@ -111,7 +114,7 @@ function Field({ question: q, value, onChange, skipped, onSkip }: {
         {skippable && (
           <label className="radio skip">
             <input type="checkbox" checked={skipped} onChange={(e) => onSkip(e.target.checked)} />
-            <span>Skip this and plan without trade figures (for example, if you sell a service)</span>
+            <span>{t.skipProduct}</span>
           </label>
         )}
       </div>
@@ -146,7 +149,7 @@ function Field({ question: q, value, onChange, skipped, onSkip }: {
         {q.text} {tag}
       </label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        {!value && <option value="">Choose…</option>}
+        {!value && <option value="">{t.choose}</option>}
         {q.options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

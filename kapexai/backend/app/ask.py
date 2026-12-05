@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.draft import DATA_RULE
+from app.language import WRITE_IN, Language, tr
 from app.llm import LLM, BadOutputError, RefusalError, settings_from_env
 from app.reader import DECLINED_REASON
 from app.schemas import VERDICT_LABELS, Plan
@@ -66,6 +67,8 @@ class AskRequest(BaseModel):
     plan: Plan
     question: str = Field(min_length=3, max_length=500)
     history: list[Turn] = Field(default_factory=list, max_length=6)
+    language: Language | None = Field(default=None, description="Answer in this language; "
+                                      "by default, the plan's")
 
 
 class Reply(BaseModel):
@@ -106,7 +109,8 @@ def describe_plan(plan: Plan) -> str:
     return "\n".join(lines)
 
 
-def build_prompt(plan: Plan, question: str, history: list[Turn], feedback: str | None = None) -> str:
+def build_prompt(plan: Plan, question: str, history: list[Turn], feedback: str | None = None,
+                 language: Language | None = None) -> str:
     facts = "\n".join(f"- {{{f.id}}}: {f.label} = {f.display()} [source: {f.source_name}]"
                       for f in plan.facts.values()) or "(none)"
     parts = [f"<query>\n{plan.query}\n</query>", f"<plan>\n{describe_plan(plan)}\n</plan>",
@@ -117,6 +121,7 @@ def build_prompt(plan: Plan, question: str, history: list[Turn], feedback: str |
     parts.append(f"<question>\n{question}\n</question>")
     if feedback:
         parts.append(f"<previous_attempt_problems>\n{feedback}\n</previous_attempt_problems>")
+    parts.append(WRITE_IN[language or plan.language])
     return "\n\n".join(parts)
 
 
@@ -129,24 +134,26 @@ class FollowUp:
         self.max_tokens = max_tokens
         self.max_attempts = max_attempts
 
-    def ask(self, plan: Plan, question: str, history: list[Turn] | None = None) -> Reply:
-        """Raises LLMError if the LLM cannot be reached."""
+    def ask(self, plan: Plan, question: str, history: list[Turn] | None = None,
+            language: Language | None = None) -> Reply:
+        """Raises LLMError if the LLM cannot be reached. Answers in `language`, else the plan's."""
         history = history or []
+        lang = language or plan.language
         best, feedback = "", None
         for _ in range(self.max_attempts):
             try:
                 draft = self.llm.parse(model=self.model, effort=self.effort, max_tokens=self.max_tokens,
                                        system=SYSTEM_PROMPT,
-                                       prompt=build_prompt(plan, question, history, feedback),
+                                       prompt=build_prompt(plan, question, history, feedback, lang),
                                        output_format=AnswerDraft)
             except RefusalError:
-                return Reply(status="out_of_scope", answer=DECLINED_REASON)
+                return Reply(status="out_of_scope", answer=tr(DECLINED_REASON, lang))
             except BadOutputError as e:
                 feedback = str(e)
                 continue
             if not draft.in_scope:
                 kept = keep_sentences(draft.answer, plan.facts, "answer", VerificationReport())
-                return Reply(status="out_of_scope", answer=kept or OFF_TOPIC)
+                return Reply(status="out_of_scope", answer=kept or tr(OFF_TOPIC, lang))
             report = VerificationReport()
             answer = keep_sentences(draft.answer, plan.facts, "answer", report)
             if answer and not report.lost:
@@ -156,7 +163,7 @@ class FollowUp:
             log.info("the number check dropped part of an answer:\n%s", report.summary(report.lost))
             feedback = LOST_FEEDBACK.format(lost=report.summary(report.lost))
         if not best:
-            return Reply(status="no_answer", answer=NO_ANSWER)
+            return Reply(status="no_answer", answer=tr(NO_ANSWER, lang))
         return Reply(status="answered", answer=best)
 
 

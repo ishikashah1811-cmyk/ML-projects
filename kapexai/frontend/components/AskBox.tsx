@@ -6,6 +6,7 @@ import { PlanError, requestAnswer } from "@/lib/api";
 import { askExample, suggestedQuestions } from "@/lib/plan";
 import type { Plan, Reply, Turn } from "@/lib/types";
 import { FactText } from "./FactText";
+import { useLang } from "./LangProvider";
 
 /** Earlier answered turns sent with each question, so "and the UK?" makes sense. */
 const HISTORY = 6;
@@ -17,6 +18,7 @@ interface Exchange {
 }
 
 export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, number> }) {
+  const { t, lang } = useLang();
   const [text, setText] = useState("");
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const controller = useRef<AbortController | null>(null);
@@ -35,11 +37,11 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
     const current = new AbortController();
     controller.current = current;
     try {
-      const reply = await requestAnswer(plan, q, history, current.signal);
+      const reply = await requestAnswer(plan, q, history, lang, current.signal);
       setExchanges((all) => all.map((e, i) => (i === index ? { ...e, reply } : e)));
     } catch (error) {
       if (current.signal.aborted) return;
-      const message = error instanceof PlanError ? error.message : "Something went wrong. Please try again.";
+      const message = error instanceof PlanError ? error.message : t.failed;
       setExchanges((all) => all.map((e, i) => (i === index ? { ...e, error: message } : e)));
     }
   }
@@ -51,12 +53,8 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
 
   return (
     <section id="ask" className="section ask-box" aria-labelledby="ask-title">
-      <h3 id="ask-title">Questions about this report</h3>
-      <p className="muted">
-        {Object.keys(plan.facts).length > 0
-          ? "Ask anything about the plan. Answers follow the same rule as the report: every number comes from a source listed below."
-          : "Ask anything about the plan. Answers never make up figures: where a number would matter, we tell you how to find it."}
-      </p>
+      <h3 id="ask-title">{t.askTitle}</h3>
+      <p className="muted">{Object.keys(plan.facts).length > 0 ? t.askNoteFacts : t.askNoteNoFacts}</p>
 
       {exchanges.length > 0 && (
         <ol className="thread" aria-live="polite">
@@ -67,9 +65,9 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
                 <p className="error">{e.error}</p>
               ) : e.reply === null ? (
                 <p className="answer thinking">
-                  <span className="spinner" aria-hidden="true" /> Thinking…{" "}
+                  <span className="spinner" aria-hidden="true" /> {t.thinking}{" "}
                   <button type="button" className="link" onClick={stop}>
-                    Stop
+                    {t.stop}
                   </button>
                 </p>
               ) : (
@@ -84,7 +82,7 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
 
       {exchanges.length === 0 && (
         <div className="suggestions">
-          {suggestedQuestions(plan).map((q) => (
+          {suggestedQuestions(plan, lang).map((q) => (
             <button key={q} type="button" className="chip" onClick={() => ask(q)}>
               {q}
             </button>
@@ -100,18 +98,18 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
         }}
       >
         <label htmlFor="follow-up" className="visually-hidden">
-          Your question
+          {t.yourQuestion}
         </label>
         <input
           id="follow-up"
           type="text"
           maxLength={500}
           value={text}
-          placeholder={askExample(plan)}
+          placeholder={askExample(plan, lang)}
           onChange={(e) => setText(e.target.value)}
         />
         <button type="submit" className="primary" disabled={busy || text.trim().length < 3}>
-          Ask
+          {t.ask}
         </button>
       </form>
     </section>

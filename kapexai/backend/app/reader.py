@@ -48,8 +48,9 @@ general knowledge, coding help or personal matters
 - illegal or harmful trade, such as smuggling, evading customs or sanctions, counterfeit \
 goods, or trafficking in drugs, weapons, wildlife or people
 - requests that only want personal tax, legal or medical advice
-If it is out of scope, write the reason as one friendly sentence to the user that says \
-what KapexAI can help with instead, and leave the other fields empty.
+If it is out of scope, write the reason as one friendly sentence to the user, in the language \
+of the request (English or Hindi), that says what KapexAI can help with instead, and leave the \
+other fields empty.
 
 If it is in scope, read what the request says. Only fill a field when the request says it \
 or clearly implies it; otherwise leave it empty. Do not guess.

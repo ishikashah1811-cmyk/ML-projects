@@ -1,5 +1,6 @@
 // Pure helpers for the follow-up questions. No React here, so they can be tested with node --test.
 
+import { type Lang, STRINGS } from "./i18n.ts";
 import type { Answers, Path, Question, QuestionId, Understood } from "./types";
 
 export type Values = Partial<Record<QuestionId, string>>;
@@ -17,40 +18,41 @@ export function isTrade(path: Path): boolean {
   return path === "export" || path === "import";
 }
 
-/** The paths in full, for the report and the summary of what we understood. */
-export const PATH_NAMES: Record<Path, string> = {
-  local: "In your city or town",
-  national: "Across India",
-  export: "Export (selling abroad)",
-  import: "Import (buying from abroad)",
-};
+/** The paths in the order the backend asks about them. */
+export const PATHS: Path[] = ["local", "national", "export", "import"];
 
-/** Short names of the paths, for the change form. Same order as the backend's question. */
-export const PATH_LABELS: Record<Path, string> = {
-  local: "In my city",
-  national: "Across India",
-  export: "Export",
-  import: "Import",
-};
+export type LinePart = { text: string; strong?: boolean };
 
 /** What the plan is for, as one line of parts; `strong` parts are what the user can change. */
-export function forLine(u: Understood): { text: string; strong?: boolean }[] {
-  const what = u.product_words || u.product?.name || "your business";
+export function forLine(u: Understood, lang: Lang = "en"): LinePart[] {
+  const b = (text: string): LinePart => ({ text, strong: true });
+  const p = (text: string): LinePart => ({ text });
+  const hindi = lang === "hi";
+  const what = u.product_words || u.product?.name || (hindi ? "आपका सामान" : "your business");
   if (u.direction === "local") {
-    return [{ text: "Selling " }, { text: what, strong: true }, { text: " in " },
-      { text: u.city || "your city or town", strong: true }];
+    const city = u.city || (hindi ? "अपने शहर" : "your city or town");
+    return hindi ? [b(city), p(" में "), b(what), p(" बेचना")] : [p("Selling "), b(what), p(" in "), b(city)];
   }
   if (u.direction === "national") {
-    return [{ text: "Selling " }, { text: what, strong: true }, { text: " across " }, { text: "India", strong: true }];
+    return hindi
+      ? [p("पूरे "), b("भारत"), p(" में "), b(what), p(" बेचना")]
+      : [p("Selling "), b(what), p(" across "), b("India")];
   }
   const product = u.product ? `${u.product.name} (HS ${u.product.key})` : what;
-  const exports = u.direction === "export";
-  return [
-    { text: exports ? "Exporting " : "Importing " },
-    { text: product, strong: true },
-    { text: exports ? " from India to " : " into India from " },
-    { text: u.counterpart?.name ?? "any market", strong: true },
-  ];
+  const other = u.counterpart?.name ?? (hindi ? "किसी भी देश" : "any market");
+  if (u.direction === "export") {
+    return hindi
+      ? [p("भारत से "), b(other), p(" को "), b(product), p(" का निर्यात")]
+      : [p("Exporting "), b(product), p(" from India to "), b(other)];
+  }
+  return hindi
+    ? [b(other), p(" से भारत में "), b(product), p(" का आयात")]
+    : [p("Importing "), b(product), p(" into India from "), b(other)];
+}
+
+/** Path names, for code that has no React context. */
+export function pathName(path: Path, lang: Lang = "en"): string {
+  return STRINGS[lang].paths[path];
 }
 
 /**

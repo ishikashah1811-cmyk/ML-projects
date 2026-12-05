@@ -19,6 +19,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.language import Language
+
 PLACEHOLDER_RE = re.compile(r"\{([a-z0-9_]+)\}")
 
 DEFAULT_DISCLAIMER = (
@@ -201,6 +203,7 @@ class Plan(BaseModel):
     """The one JSON the backend returns and the frontend renders."""
 
     query: str = Field(min_length=1)
+    language: Language = Field(default="en", description="The language the plan is written in")
     direction: PlanPath = Field(default="export", description="Where the user sells")
     title: str = Field(min_length=1)
     summary: str = Field(

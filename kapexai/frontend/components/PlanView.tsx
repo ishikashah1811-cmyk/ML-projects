@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 
-import { PATH_NAMES, isTrade } from "@/lib/intake";
+import { isTrade } from "@/lib/intake";
 import { day, exactFact, longDate, market, planKey, sourceNumbers } from "@/lib/plan";
 import type { Answers, Plan, Understood } from "@/lib/types";
 import { AskBox } from "./AskBox";
 import { AssessmentCard } from "./AssessmentCard";
 import { ChangePlan } from "./ChangePlan";
 import { FactText } from "./FactText";
+import { useLang } from "./LangProvider";
 import { MarketChart } from "./MarketChart";
 import { StepPath } from "./StepPath";
 
@@ -46,6 +47,7 @@ interface Props {
 
 /** Render with key={planKey(plan)} so a new plan starts from its own saved ticks. */
 export function PlanView({ plan, sample, context, onReplan }: Props) {
+  const { t, lang } = useLang();
   const numbers = sourceNumbers(plan);
   const facts = Object.values(plan.facts);
   const storageKey = `kapexai:done:${planKey(plan)}`;
@@ -67,51 +69,57 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
   }
 
   const sections: Section[] = [
-    { id: "overview", label: "Overview" },
-    ...(plan.assessment ? [{ id: "assessment", label: "Assessment" }] : []),
-    ...(market(plan) ? [{ id: "market", label: "Market" }] : []),
-    { id: "steps", label: "Steps" },
-    ...(plan.frameworks.length ? [{ id: "analysis", label: "Analysis" }] : []),
-    ...(context ? [{ id: "ask", label: "Questions" }] : []),
-    ...(facts.length ? [{ id: "sources", label: "Sources" }] : []),
+    { id: "overview", label: t.nav.overview },
+    ...(plan.assessment ? [{ id: "assessment", label: t.nav.assessment }] : []),
+    ...(market(plan) ? [{ id: "market", label: t.nav.market }] : []),
+    { id: "steps", label: t.nav.steps },
+    ...(plan.frameworks.length ? [{ id: "analysis", label: t.nav.analysis }] : []),
+    ...(context ? [{ id: "ask", label: t.nav.ask }] : []),
+    ...(facts.length ? [{ id: "sources", label: t.nav.sources }] : []),
   ];
 
   return (
     <article className="plan">
       {sample && (
-        <p className="banner">
-          Sample plan with made-up numbers, to preview the layout. Not real trade data.
+        <p className="banner">{t.sampleBanner}</p>
+      )}
+      {context && plan.language !== lang && (
+        <p className="banner lang-note">
+          {t.otherLanguage}{" "}
+          <button type="button" className="text-btn" onClick={() => onReplan(context.answers)}>
+            {t.remake}
+          </button>
         </p>
       )}
       <header className="plan-head" id="overview">
         <div className="report-top">
-          <p className="eyebrow">{sample ? "Sample advisory report" : "Advisory report"}</p>
+          <p className="eyebrow">{sample ? t.eyebrowSample : t.eyebrowReport}</p>
           <button type="button" className="chip print-btn" onClick={() => window.print()}>
-            Save as PDF
+            {t.savePdf}
           </button>
         </div>
         <h2>{plan.title}</h2>
         <dl className="report-meta">
           <div>
-            <dt>Prepared for</dt>
+            <dt>{t.preparedFor}</dt>
             <dd>“{plan.query}”</dd>
           </div>
           <div>
-            <dt>Date</dt>
-            <dd>{longDate(prepared)}</dd>
+            <dt>{t.date}</dt>
+            <dd>{longDate(prepared, lang)}</dd>
           </div>
           <div>
-            <dt>Path</dt>
-            <dd>{PATH_NAMES[plan.direction]}</dd>
+            <dt>{t.pathLabel}</dt>
+            <dd>{t.paths[plan.direction]}</dd>
           </div>
           <div>
-            <dt>Based on</dt>
+            <dt>{t.basedOn}</dt>
             <dd>
               {facts.length > 0
-                ? `${facts.length} sourced ${facts.length === 1 ? "figure" : "figures"}`
+                ? t.figures(facts.length)
                 : isTrade(plan.direction)
-                  ? "No trade figures"
-                  : "Adviser guidance, no market figures"}
+                  ? t.noTradeFigures
+                  : t.adviserGuidance}
             </dd>
           </div>
         </dl>
@@ -135,7 +143,7 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
 
       {plan.frameworks.length > 0 && (
         <section id="analysis" className="section" aria-labelledby="analysis-title">
-          <h3 id="analysis-title">Strategic analysis</h3>
+          <h3 id="analysis-title">{t.analysisTitle}</h3>
           {plan.frameworks.map((fw) => (
             <div key={fw.framework} className="framework-block">
               <h4 className="framework-title">{fw.title}</h4>
@@ -160,8 +168,8 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
 
       {plan.insufficient_data.length > 0 && (
         <section className="section gaps" aria-labelledby="gaps-title">
-          <h3 id="gaps-title">What we could not verify</h3>
-          <p className="muted">We found no reliable data for these. Check them yourself before you commit money.</p>
+          <h3 id="gaps-title">{t.gapsTitle}</h3>
+          <p className="muted">{t.gapsNote}</p>
           <ul>
             {plan.insufficient_data.map((item) => (
               <li key={item}>{item}</li>
@@ -174,19 +182,19 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
 
       {facts.length > 0 && (
         <section id="sources" className="section" aria-labelledby="sources-title">
-          <h3 id="sources-title">Sources</h3>
+          <h3 id="sources-title">{t.sourcesTitle}</h3>
           <ol className="sources">
             {facts.map((fact) => (
               <li key={fact.id} id={`source-${fact.id}`}>
                 <span className="source-num" aria-hidden="true">{numbers.get(fact.id)}</span>
                 <div>
-                  <p className="source-value">{exactFact(fact)}</p>
+                  <p className="source-value">{exactFact(fact, lang)}</p>
                   <p>{fact.label}</p>
                   <p className="muted">
                     <a href={fact.url} target="_blank" rel="noopener noreferrer">
                       {fact.source_name}
                     </a>{" "}
-                    · retrieved {day(fact.retrieved_at)}
+                    · {t.retrieved} {day(fact.retrieved_at)}
                   </p>
                 </div>
               </li>
@@ -211,6 +219,7 @@ interface Section {
 
 /** Sticky bar: jump between sections (the one on screen is highlighted) and see progress. */
 function PlanNav({ sections, done, total }: { sections: Section[]; done: number; total: number }) {
+  const { t } = useLang();
   const [active, setActive] = useState(sections[0].id);
   const ids = sections.map((s) => s.id).join(" ");
 
@@ -236,7 +245,7 @@ function PlanNav({ sections, done, total }: { sections: Section[]; done: number;
 
   const share = total ? done / total : 0;
   return (
-    <nav className="plan-nav" aria-label="Plan sections">
+    <nav className="plan-nav" aria-label={t.planSections}>
       <ul>
         {sections.map((s) => (
           <li key={s.id}>
@@ -246,7 +255,7 @@ function PlanNav({ sections, done, total }: { sections: Section[]; done: number;
           </li>
         ))}
       </ul>
-      <a className="ring" href="#steps" aria-label={`${done} of ${total} steps done`}>
+      <a className="ring" href="#steps" aria-label={t.progress(done, total)}>
         <svg viewBox="0 0 36 36" aria-hidden="true">
           <circle cx="18" cy="18" r="15" className="ring-track" />
           <circle

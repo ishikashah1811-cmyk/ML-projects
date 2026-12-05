@@ -91,7 +91,14 @@ def test_prompt_carries_the_plan_facts_history_and_question():
     assert "Q: What first?\nA: Get your exporter code." in prompt
     assert "Assessment: Promising, with conditions. Worth pursuing if" in prompt
     assert "   Risk: Fresh mangoes spoil fast" in prompt
-    assert prompt.rstrip().endswith("<question>\nWhich documents?\n</question>")
+    assert "<question>\nWhich documents?\n</question>\n\nWrite in plain English." in prompt
+
+
+def test_the_answer_follows_the_language():
+    assert build_prompt(PLAN, "Which documents?", []).endswith("Write in plain English.")
+    assert "simple, everyday Hindi" in build_prompt(PLAN, "Which documents?", [], language="hi")
+    hindi_plan = PLAN.model_copy(update={"language": "hi"})
+    assert "simple, everyday Hindi" in build_prompt(hindi_plan, "Which documents?", [])
 
 
 # ---------- POST /ask ----------

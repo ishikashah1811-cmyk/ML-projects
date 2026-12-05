@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.language import DEFAULT_LANGUAGE, Language
 from app.reader import Reading
 from app.reference import Country, Product, ReferenceData
 
@@ -70,6 +71,7 @@ class Intent:
     direction_known: bool = True
     """False when neither the request nor an answer said where the user sells: ask."""
     product_words: str = ""
+    language: Language = DEFAULT_LANGUAGE
     """What the user sells, in their (or the reader's) own words."""
     city: str | None = None
 
@@ -97,7 +99,7 @@ def _country(ref: ReferenceData, key: str, what: str) -> Country:
 
 
 def build_intent(query: str, reading: Reading, ref: ReferenceData,
-                 answers: Answers | None = None) -> Intent:
+                 answers: Answers | None = None, language: Language = DEFAULT_LANGUAGE) -> Intent:
     answers = answers or Answers()
 
     known = reading.direction != "unknown"
@@ -115,7 +117,7 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
     if direction not in TRADE:
         return Intent(query, direction, home, False, None, None,
                       direction_known=known or bool(answers.direction),
-                      product_words=product_words, city=city)
+                      product_words=product_words, city=city, language=language)
 
     if answers.market == NOT_SURE:
         counterpart = None
@@ -146,7 +148,7 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
 
     return Intent(query, direction, home, False, product, counterpart, candidates, declined,
                   direction_known=known or bool(answers.direction), product_words=product_words,
-                  city=city)
+                  city=city, language=language)
 
 
 def _with_suggestion(product: Product | None, candidates: tuple[Product, ...], reading: Reading,

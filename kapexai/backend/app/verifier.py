@@ -43,13 +43,18 @@ from app.schemas import (
     Step,
     extract_fact_ids,
 )
+from app.language import DEFAULT_LANGUAGE, Language, tr
 from app.trends import contradiction
 
 UNSOURCED_NUMBER_RE = re.compile(
-    r"\d|%|\b(?:per\s?cent|percent|thousands?|millions?|billions?|trillions?|lakhs?|crores?)\b",
+    # \d also matches Devanagari digits. The Hindi amount words have no \b: Python's \b does not
+    # see Devanagari vowel signs as word characters. ("अरब", a billion, also means Arab: not listed.)
+    r"\d|%|\b(?:per\s?cent|percent|thousands?|millions?|billions?|trillions?|lakhs?|crores?)\b"
+    # Nukta letters can be one code point or two, so both spellings are matched.
+    r"|ह(?:ज\u093c?|\u095b)ार|लाख|करो(?:ड\u093c?|\u095c)|प्रतिशत|(?:फ\u093c?|\u095e)ीसदी",
     re.IGNORECASE,
 )
-SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+SENTENCE_END_RE = re.compile(r"(?<=[.!?।])\s+")
 
 DEFAULT_TITLE = "Your action plan"
 STEP_TITLES = {
@@ -133,6 +138,7 @@ def verify(
     query: str,
     gaps: Iterable[str] = (),
     direction: str = "export",
+    language: Language = DEFAULT_LANGUAGE,
 ) -> tuple[Plan, VerificationReport]:
     """Build the Plan from `draft`. `gaps` are code-made insufficient-data notes, kept as is.
     `direction` is the user's path; only export and import verdicts must cite a fact."""
@@ -152,8 +158,15 @@ def verify(
         frameworks=_verify_frameworks(draft.frameworks, facts, report),
         facts=dict(facts),
         insufficient_data=_verify_gaps(gaps, draft.insufficient_data, facts, report),
-        disclaimers=[DEFAULT_DISCLAIMER if trade else HOME_DISCLAIMER],
+        disclaimers=[tr(DEFAULT_DISCLAIMER if trade else HOME_DISCLAIMER, language)],
+        language=language,
     )
+    if language != "en":  # the fallback titles are English
+        plan.title = tr(plan.title, language)
+        for step in plan.steps:
+            step.title = tr(step.title, language)
+        for framework in plan.frameworks:
+            framework.title = tr(framework.title, language)
     return plan, report
 
 

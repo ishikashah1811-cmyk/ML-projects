@@ -3,17 +3,9 @@
 import { useState } from "react";
 
 import { readySteps, stages } from "@/lib/plan";
-import type { Plan, Step, StepKind } from "@/lib/types";
+import type { Plan, Step } from "@/lib/types";
 import { FactText } from "./FactText";
-
-const KIND_LABEL: Record<StepKind, string> = {
-  research: "Research",
-  production: "Production",
-  legal: "Legal",
-  logistics: "Logistics",
-  finance: "Finance",
-  sales: "Sales",
-};
+import { useLang } from "./LangProvider";
 
 interface Props {
   plan: Plan;
@@ -25,6 +17,7 @@ interface Props {
 
 /** The steps as a timeline: tick the circle to mark a step done, open a step to see how. */
 export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
+  const { t } = useLang();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const groups = stages(plan.steps);
   const titles = new Map(plan.steps.map((s) => [s.id, s.title]));
@@ -44,18 +37,18 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
   return (
     <section id="steps" className="section" aria-labelledby="path-title">
       <div className="section-head">
-        <h3 id="path-title">Your action plan</h3>
+        <h3 id="path-title">{t.planTitle}</h3>
         <div className="section-tools">
           <button
             type="button"
             className="text-btn"
             onClick={() => setOpen(allOpen ? new Set() : new Set(plan.steps.map((s) => s.id)))}
           >
-            {allOpen ? "Close all" : "Open all"}
+            {allOpen ? t.closeAll : t.openAll}
           </button>
           {done.size > 0 && (
             <button type="button" className="text-btn" onClick={onReset}>
-              Start over
+              {t.startOver}
             </button>
           )}
         </div>
@@ -64,7 +57,7 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
       <p className="next-up">
         {next ? (
           <>
-            <span className="next-label">Next up</span>{" "}
+            <span className="next-label">{t.nextUp}</span>{" "}
             <a href={`#step-${next.id}`} onClick={() => setOpen((o) => new Set(o).add(next.id))}>
               {next.title}
             </a>
@@ -77,7 +70,7 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
           </>
         ) : (
           <>
-            <span className="next-label done-label">All done</span> Time to ship your first order.
+            <span className="next-label done-label">{t.allDone}</span> {t.allDoneNote}
           </>
         )}
       </p>
@@ -86,8 +79,8 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
         {groups.map((group, i) => (
           <li key={i} className="stage">
             <p className="stage-label">
-              Stage {i + 1}
-              {group.length > 1 && <span> · these can run side by side</span>}
+              {t.stage(i + 1)}
+              {group.length > 1 && <span>{t.sideBySide}</span>}
             </p>
             <ol className="stage-steps">
               {group.map((step) => {
@@ -130,21 +123,22 @@ interface RowProps {
 }
 
 function StepRow({ step, n, plan, numbers, done, ready, open, after, onToggle, onOpen }: RowProps) {
+  const { t } = useLang();
   const details = Boolean(step.first_action || step.done_when || step.needs.length);
   const classes = ["step", done && "is-done", ready && "is-ready", open && "is-open"].filter(Boolean);
 
   return (
     <li id={`step-${step.id}`} className={classes.join(" ")}>
-      <label className="node" title={done ? "Mark as not done" : "Mark as done"}>
-        <input type="checkbox" checked={done} onChange={onToggle} aria-label={`Done: ${step.title}`} />
+      <label className="node" title={done ? t.markNotDone : t.markDone}>
+        <input type="checkbox" checked={done} onChange={onToggle} aria-label={t.doneAria(step.title)} />
         <span aria-hidden="true">{done ? "✓" : n}</span>
       </label>
 
       <div className="step-body">
         <p className="step-meta">
-          <span className="kind">{KIND_LABEL[step.kind]}</span>
-          {ready && <span className="badge">Start here</span>}
-          {after.length > 0 && <span className="after">after {after.join(", ")}</span>}
+          <span className="kind">{t.kinds[step.kind]}</span>
+          {ready && <span className="badge">{t.startHere}</span>}
+          {after.length > 0 && <span className="after">{t.after(after.join(", "))}</span>}
         </p>
         {details ? (
           <h4>
@@ -170,7 +164,7 @@ function StepRow({ step, n, plan, numbers, done, ready, open, after, onToggle, o
           <div id={`details-${step.id}`} className="details" hidden={!open}>
             {step.first_action && (
               <div className="detail">
-                <span className="detail-label">Do this first</span>
+                <span className="detail-label">{t.doFirst}</span>
                 <p>
                   <FactText text={step.first_action} facts={plan.facts} numbers={numbers} />
                 </p>
@@ -178,7 +172,7 @@ function StepRow({ step, n, plan, numbers, done, ready, open, after, onToggle, o
             )}
             {step.done_when && (
               <div className="detail">
-                <span className="detail-label">You&rsquo;re done when</span>
+                <span className="detail-label">{t.doneWhen}</span>
                 <p>
                   <FactText text={step.done_when} facts={plan.facts} numbers={numbers} />
                 </p>
@@ -186,7 +180,7 @@ function StepRow({ step, n, plan, numbers, done, ready, open, after, onToggle, o
             )}
             {step.needs.length > 0 && (
               <div className="detail">
-                <span className="detail-label">You&rsquo;ll need</span>
+                <span className="detail-label">{t.youNeed}</span>
                 <ul className="needs">
                   {step.needs.map((item) => (
                     <li key={item}>{item}</li>

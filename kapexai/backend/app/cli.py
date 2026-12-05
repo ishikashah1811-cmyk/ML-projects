@@ -156,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--direction", choices=["local", "national", "export", "import"],
                         help="where you sell: your city, across India, or abroad")
     parser.add_argument("--city", help="your city or town, for a local business")
+    parser.add_argument("--language", choices=["en", "hi"], default="en",
+                        help="write the questions and the plan in English or Hindi")
     parser.add_argument("-o", "--output", metavar="FILE", help="write to FILE (UTF-8) instead of the screen")
     parser.add_argument("-v", "--verbose", action="store_true", help="log what the verifier dropped")
     args = parser.parse_args(argv)
@@ -171,13 +173,14 @@ def main(argv: list[str] | None = None) -> int:
         answers = Answers(product=args.product, product_query=args.product_query,
                           market=args.market, direction=args.direction, city=args.city)
         if args.facts_only:
-            emit(format_evidence(default_pipeline(use_llm=False).facts(args.query, answers)), args.output)
+            emit(format_evidence(default_pipeline(use_llm=False).facts(args.query, answers, args.language)),
+                 args.output)
             return 0
         pipeline = default_pipeline()
         if args.questions:
-            emit(format_intake(pipeline.intake(args.query, answers)), args.output)
+            emit(format_intake(pipeline.intake(args.query, answers, args.language)), args.output)
             return 0
-        result = pipeline.run(args.query, answers)
+        result = pipeline.run(args.query, answers, args.language)
     except OutOfScope as e:
         print(f"Out of scope: {e.reason}", file=sys.stderr)
         return 1

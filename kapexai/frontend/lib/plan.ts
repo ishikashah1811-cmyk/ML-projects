@@ -104,6 +104,7 @@ export function stages(steps: Step[]): Step[][] {
 export function normalizePlan(plan: Plan): Plan {
   return {
     ...plan,
+    direction: plan.direction ?? "export",
     summary: plan.summary ?? "",
     assessment: plan.assessment
       ? {
@@ -199,6 +200,13 @@ export function percent(fraction: number): string {
 // ---------- follow-up questions ----------
 
 /** Questions to offer before the user has typed one. */
+/** A sample question for the empty box, in the words of the user's path. */
+export function askExample(plan: Plan): string {
+  if (plan.direction === "local") return "e.g. Can I sell from home without a shop?";
+  if (plan.direction === "national") return "e.g. Do I need GST to sell on Amazon?";
+  return "e.g. Do I need a cold store at the port?";
+}
+
 export function suggestedQuestions(plan: Plan): string[] {
   const focus = market(plan)?.bars.find((b) => b.focus);
   return [

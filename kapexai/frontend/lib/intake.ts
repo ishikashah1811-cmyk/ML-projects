@@ -1,15 +1,56 @@
 // Pure helpers for the follow-up questions. No React here, so they can be tested with node --test.
 
-import type { Answers, Question, QuestionId } from "./types";
+import type { Answers, Path, Question, QuestionId, Understood } from "./types";
 
 export type Values = Partial<Record<QuestionId, string>>;
 
 /** The `product` answer that means "none of these": the plan is made without trade figures. */
 export const OTHER_PRODUCT = "other";
 
-/** Product choices are a short list worth reading in full: radio buttons. Countries are a dropdown. */
+/** Short lists worth reading in full are radio buttons: the path and the product. Countries are a dropdown. */
 export function asRadio(question: Question): boolean {
-  return question.kind === "choice" && question.id === "product";
+  return question.kind === "choice" && (question.id === "product" || question.id === "direction");
+}
+
+/** Only export and import plans use trade figures, product codes and countries. */
+export function isTrade(path: Path): boolean {
+  return path === "export" || path === "import";
+}
+
+/** The paths in full, for the report and the summary of what we understood. */
+export const PATH_NAMES: Record<Path, string> = {
+  local: "In your city or town",
+  national: "Across India",
+  export: "Export (selling abroad)",
+  import: "Import (buying from abroad)",
+};
+
+/** Short names of the paths, for the change form. Same order as the backend's question. */
+export const PATH_LABELS: Record<Path, string> = {
+  local: "In my city",
+  national: "Across India",
+  export: "Export",
+  import: "Import",
+};
+
+/** What the plan is for, as one line of parts; `strong` parts are what the user can change. */
+export function forLine(u: Understood): { text: string; strong?: boolean }[] {
+  const what = u.product_words || u.product?.name || "your business";
+  if (u.direction === "local") {
+    return [{ text: "Selling " }, { text: what, strong: true }, { text: " in " },
+      { text: u.city || "your city or town", strong: true }];
+  }
+  if (u.direction === "national") {
+    return [{ text: "Selling " }, { text: what, strong: true }, { text: " across " }, { text: "India", strong: true }];
+  }
+  const product = u.product ? `${u.product.name} (HS ${u.product.key})` : what;
+  const exports = u.direction === "export";
+  return [
+    { text: exports ? "Exporting " : "Importing " },
+    { text: product, strong: true },
+    { text: exports ? " from India to " : " into India from " },
+    { text: u.counterpart?.name ?? "any market", strong: true },
+  ];
 }
 
 /**
@@ -41,17 +82,17 @@ export function mergeAnswers(answers: Answers, values: Values): Answers {
   const out: Answers = { ...answers };
   for (const [id, value] of Object.entries(values) as [QuestionId, string | undefined][]) {
     const trimmed = value?.trim();
-    if (trimmed) out[id] = trimmed;
+    if (trimmed) (out as Record<string, string>)[id] = trimmed;
   }
   return out;
 }
 
 /** What the user can change after a plan. Empty strings mean "keep it as it is". */
 export interface Changes {
-  direction: "export" | "import";
+  direction: Path;
   product: string;
-  home: string;
   market: string;
+  city: string;
 }
 
 /**
@@ -60,8 +101,9 @@ export interface Changes {
  */
 export function replanAnswers(answers: Answers, changes: Changes): Answers {
   const out: Answers = { ...answers, direction: changes.direction };
-  if (changes.home) out.home = changes.home;
-  if (changes.market) out.market = changes.market;
+  if (isTrade(changes.direction) && changes.market) out.market = changes.market;
+  const city = changes.city.trim();
+  if (city) out.city = city;
   const product = changes.product.trim();
   if (product) {
     delete out.product;

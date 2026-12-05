@@ -1,7 +1,8 @@
 """Questionnaire: what we understood from a query, and what we should ask before planning.
 
-Every choice comes from Comtrade's official lists, so any answer is a code that data can be
-fetched for.
+First, where the user sells, when the request does not say. Then, for export and import only,
+the product and the market. Those choices come from Comtrade's official lists, so any answer
+is a code that data can be fetched for.
 """
 
 from typing import Literal
@@ -18,7 +19,7 @@ class Option(BaseModel):
 
 
 class Question(BaseModel):
-    id: Literal["product", "product_query", "market", "home"]
+    id: Literal["direction", "product", "product_query", "market", "home"]
     """Which field of `answers` the answer goes in."""
     kind: Literal["choice", "text"]
     text: str
@@ -38,6 +39,8 @@ class Understood(BaseModel):
     home_assumed: bool
     product: Choice | None = Field(description="key is the HS code, name its official description")
     counterpart: Choice | None
+    product_words: str = Field(default="", description="What the user sells, in plain words")
+    city: str | None = None
 
 
 class Intake(BaseModel):
@@ -60,6 +63,8 @@ def understood(intent: Intent) -> Understood:
         home_assumed=intent.home_assumed,
         product=Choice(key=product.code, name=product.description) if product else None,
         counterpart=_choice(intent.counterpart),
+        product_words=intent.product_words,
+        city=intent.city,
     )
 
 
@@ -78,10 +83,24 @@ def countries(ref: ReferenceData) -> Countries:
     return Countries(reporters=_countries(ref.reporters), partners=_countries(ref.partners))
 
 
+DIRECTIONS: list[Option] = [
+    Option(value="local", label="In my city or town"),
+    Option(value="national", label="Across India (other cities, or online)"),
+    Option(value="export", label="To other countries (export)"),
+    Option(value="import", label="I want to buy from other countries (import)"),
+]
+
+
 def questions_for(intent: Intent, ref: ReferenceData, answers: Answers | None = None) -> list[Question]:
-    """What to ask. Product and home country are required when missing; the market is not.
-    Questions the user already answered are not asked again."""
+    """What to ask. Where the user sells comes first and alone, since the rest depends on it.
+    For export and import, the product is required and the market is not. Questions the user
+    already answered are not asked again."""
     answers = answers or Answers()
+    if not intent.direction_known:
+        return [Question(id="direction", kind="choice", required=True,
+                         text="Where do you want to sell?", options=DIRECTIONS)]
+    if not intent.trade:
+        return []
     out = []
     if intent.product is None and not intent.product_declined:
         if intent.product_candidates:
@@ -98,14 +117,6 @@ def questions_for(intent: Intent, ref: ReferenceData, answers: Answers | None = 
                 text="We could not match your product to a trade code. Describe it in a few words, "
                      "for example 'frozen shrimp' or 'cotton T-shirts'.",
             ))
-
-    if (intent.home is None or intent.home_assumed) and not answers.home:
-        out.append(Question(
-            id="home", kind="choice", required=intent.home is None,
-            text="Where is your business based?",
-            options=_countries(ref.reporters),
-            default=intent.home.key if intent.home else None,
-        ))
 
     if intent.counterpart is None and not answers.market:
         selling = intent.direction == "export"

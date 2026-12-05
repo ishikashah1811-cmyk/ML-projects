@@ -1,6 +1,16 @@
 # KapexAI
 
-Affordable business and trade consultant. Describe an idea, get a visual, step-by-step plan where every number has a named source.
+Affordable business adviser for small businesses in India. Describe an idea, whether it is papad made at home for your city, candles sold online across India, or mangoes for export, and get a visual, step-by-step plan where every number has a named source.
+
+There are three paths, and the plan follows the one the user is on:
+
+| Path | For | Trade figures |
+|---|---|---|
+| `local` | selling in your own city or town | none: registrations (such as FSSAI for food made at home), pricing from your own costs, packaging, first customers |
+| `national` | selling across India, to other cities or online | none: as local, plus marketplaces, distributors, GST, courier |
+| `export` / `import` | selling abroad, or buying from abroad | UN Comtrade figures for the product |
+
+The business is always in India; a request about a business elsewhere is declined politely.
 
 ## Core rule
 
@@ -38,20 +48,22 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
 
 0. **Reader** (`app/reader.py`) makes one short, low-effort LLM call before anything is fetched:
    - **Scope:** is this a legal business or trade request? Off-topic and harmful requests (smuggling, sanctions evasion, counterfeits and so on) are stopped here, with a reason for the user. If the model refuses even to read a request, that counts as out of scope.
-   - **Reading:** what the request means. Export or import, the product in plain words, and the home and target countries as ISO codes ("Dubai" becomes ARE).
+   - **Reading:** what the request means, in English, Hindi or a mix: the path (`local`, `national`, `export`, `import`, or `unknown` when the request does not say; it is never guessed from the product), the product in plain words, the city, and countries as ISO codes ("Dubai" becomes ARE).
    - Each query is read once, and the reading is cached.
-   - Without an LLM (`--facts-only`), `RuleReader` matches official country names in the text instead.
+   - Without an LLM (`--facts-only`), `RuleReader` matches official country names and path words ("my city", "across India", "export", शहर, निर्यात) in the text instead.
 1. **Reference lists** (`app/reference.py`) are Comtrade's official HS product codes and country lists. They are downloaded on first use and cached in `backend/.cache` for a week. If Comtrade is down, an older cached copy is used.
    - The product search compares the user's words with the official descriptions. Rarer words count for more, and common words such as "fresh" can never pick a product on their own.
 2. **Planner** (`app/planner.py`) looks up what the reader wrote in those lists.
    - A code that is not in the lists is dropped, never guessed.
    - When several products fit about equally well, they become choices for the user.
-   - The home country comes from the request, the user's answer or `KAPEXAI_DEFAULT_HOME`, in that order.
+   - The home country is always India. A business the reader places in another country is out of scope.
+   - Only export and import are looked up. A local or national plan has no product code, no country and no trade figures, so nothing is fetched.
 
    **Questionnaire** (`app/intake.py`): `POST /intake` says what was understood and what to ask.
+   - When the request does not say where the user sells, that is asked first, alone: in my city, across India, export or import.
+   - A local or national plan needs nothing more. The rest applies to export and import.
    - The product is required. The user picks it from the official close matches, describes it again when nothing matched, or says "none of these" (the plan then has no trade figures).
    - When nothing matched, the website also lets the user skip the description and plan without trade figures (`product: "other"`). A service business never matches a goods code, so without this it would be asked again forever.
-   - The home country is required when unknown, and optional when it was only assumed.
    - The target market is optional.
    - Every option comes from Comtrade's lists. Answers sent to `POST /plan` override the reading.
 3. **Fetchers** (`app/fetchers/`) are the only code that creates `Fact`s. `ComtradeFetcher` asks Comtrade for the product's trade over the last four years, then adds facts for the latest year:
@@ -60,15 +72,17 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - the top 5 partner countries, and the user's target market if it is not among them
 
    Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap. Each fact is tagged (measure, partner, whether it is the target market) so the website can chart it.
-4. **Generator** (`app/generator.py`) sends the LLM the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a short summary, an assessment, and five to eight steps. The assessment is the adviser's call: a verdict (promising, promising if a condition is met, hard, or not enough data to judge), a one-sentence headline, two or three reasons and the biggest risks. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
+4. **Generator** (`app/generator.py`) sends the LLM the path, the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a short summary, an assessment, and five to eight steps. The assessment is the adviser's call: a verdict (promising, promising if a condition is met, hard, or not enough data to judge), a one-sentence headline, two or three reasons and the biggest risks. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
    - write plainly to "you", without filler words, and describe an agency rather than name one it is not sure exists
    - say what each number measures, and use each fact at most once
    - start with the facts that answer the question: the target market, the biggest buyers, the change between years
    - say when the product code is broader than the user's product
+   - fit the path: for a local business, making the product, the registrations it needs, a price from its own costs, packaging and first customers, and nothing about customs or ports
 5. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
    - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder. The summary, first actions and "done when" lines are checked the same way, and a "needs" item with data in it is dropped.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
-   - The assessment's headline, reasons and risks are checked sentence by sentence. A verdict other than "not enough data to judge" must still cite a fact in its headline or a reason after that check; otherwise the whole assessment is dropped (and the pipeline asks again), because a call that rests on no sourced data cannot stand.
+   - The assessment's headline, reasons and risks are checked sentence by sentence. For export and import, a verdict other than "not enough data to judge" must still cite a fact in its headline or a reason after that check; otherwise the whole assessment is dropped (and the pipeline asks again), because a trade call that rests on no sourced data cannot stand. Local and national plans have no figures, so their call rests on the adviser's judgement, and the website says so.
+   - The disclaimer fits the path: customs and duties are mentioned only for export and import.
    - A title that carries data falls back to a neutral title.
    - It cleans step ids, removes unknown and self dependencies, and breaks any cycle.
    - Everything it changes is recorded in a `VerificationReport`.
@@ -157,7 +171,6 @@ Edit `.env` by hand for everything else.
 | `KAPEXAI_LLM_PROVIDER` | `anthropic` | `openai_compatible` (Groq, Ollama, ...) or `anthropic` (Claude) |
 | `KAPEXAI_LLM_BASE_URL` / `KAPEXAI_LLM_API_KEY` | none | for `openai_compatible`, e.g. `https://api.groq.com/openai/v1` |
 | `ANTHROPIC_API_KEY` | | Claude credentials, for `anthropic` |
-| `KAPEXAI_DEFAULT_HOME` | none (`IND` in `.env.example`) | home country when the request does not say; empty means ask |
 | `COMTRADE_API_KEY` | none | uses Comtrade's subscription endpoint with higher limits; sent as a header, never stored in facts |
 | `COMTRADE_DATA_URL` | preview endpoint, or subscription endpoint with a key | Comtrade data endpoint |
 | `COMTRADE_REFERENCE_URL` | `https://comtradeapi.un.org/files/v1/app/reference` | where the code lists are downloaded from |
@@ -178,13 +191,13 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 | `product` | an HS code from the question's options, or `other` |
 | `product_query` | the product in the user's own words, to search again |
 | `market` | a country key from the options (ISO alpha-3, such as `ARE`), or `not_sure` |
-| `home` | a country key from the options |
-| `direction` | `export` or `import` |
+| `direction` | `local`, `national`, `export` or `import` |
+| `city` | the user's city or town, for a local business |
 
 **`POST /intake`** fetches no trade data and writes no plan. It returns:
 - `status`: `ready`, `needs_input` or `out_of_scope`
 - `message`: the reason, when out of scope
-- `understood`: direction, home (and whether it was assumed), product (key is the HS code), counterpart
+- `understood`: direction (the path), home (always India), product_words (what the user sells, in their words), city, product (key is the HS code) and counterpart; the last two only for export and import
 - `questions`: each has an `id` (the `answers` field it fills), a `kind` (`choice` or `text`), `text`, `required`, `options` (value and label) and a `default`
 
 **`POST /plan`** returns `Plan` JSON with status 200. It does not require answers: without them, an unmatched product still gets a plan, with no trade figures. Errors:
@@ -193,7 +206,7 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 - 503: the LLM or Comtrade's code lists cannot be reached
 - 502: no draft survives verification after the retry
 
-**`GET /countries`** returns Comtrade's lists as `reporters` and `partners` (value and label), for changing the home country or market after a plan.
+**`GET /countries`** returns Comtrade's lists as `reporters` and `partners` (value and label), for changing the market after a plan.
 
 **`POST /ask`** takes `{"plan": <Plan JSON>, "question": "...", "history": [{"question": "...", "answer": "..."}]}` (history is optional, at most six earlier turns). It returns `status` (`answered`, `out_of_scope` or `no_answer`) and `answer`, which may hold `{fact_id}` placeholders for the plan's facts. 503 when the LLM cannot be reached.
 
@@ -218,15 +231,15 @@ The landing page presents the service: a top bar (How it works, Sample report), 
 
 - Out of scope: the reason is shown, and nothing else happens.
 - Questions: a "A few details first" panel shows what was understood and asks them:
-  - radio buttons for product choices from the official list
+  - radio buttons for where the user sells, and for product choices from the official list
   - dropdowns for countries
   - a text box when the product has to be described again, with "Skip this and plan without trade figures" for a service or anything that does not match
 - Answers go back to `/intake`, which may ask a follow-up, for example after the product is described again.
 - Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 
-- The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a paper report: every step open, sources as footnotes, and the page around the report, its buttons, tabs and questions box left out.
-- **This plan is for** shows the direction, product, home country and market. **Change** edits them (the product in your own words, the countries from Comtrade's lists) and makes a new plan.
-- The **summary** comes first, then **Our assessment**: the verdict, its headline, "Why" and "Biggest risks".
+- The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date, the path and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a paper report: every step open, sources as footnotes, and the page around the report, its buttons, tabs and questions box left out.
+- **This plan is for** shows the path in one line ("Selling papad in Indore", "Exporting Mangoes (HS 080450) from India to United Arab Emirates"). **Change** edits it (the path, the product in your own words, the city for a local plan, the market from Comtrade's list for a trade plan) and makes a new plan.
+- The **summary** comes first, then **Our assessment**: the verdict, its headline, "Why" and "Biggest risks". A call with no figures behind it (local and national plans) says it rests on experience with similar businesses, not on market figures.
 - **The market in numbers**: tiles for the total, the change from the previous year and the target market's share (computed from two sourced facts, both cited), and a bar chart of partner countries with the target highlighted. Hover or focus a bar for the exact figure; "Show as table" gives the same data as a table.
 - **Your action plan**: a timeline. Click a step's circle to mark it done; the ring in the sticky bar, "Next up" and a "Start here" badge show what can start now. Ticks are saved in this browser only. Click a step's title (or "Open all") to see what to do first, when it is done and what you need.
 - Hovering a number shows its exact value, what it measures and its source.

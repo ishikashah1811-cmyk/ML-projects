@@ -1,7 +1,6 @@
 import pytest
 
 from app.planner import (
-    HOME_GAP,
     NOT_SURE,
     OTHER_PRODUCT,
     PRODUCT_GAP,
@@ -22,35 +21,40 @@ def reading(**fields) -> Reading:
     return Reading(**{**base, **fields})
 
 
-def intent(answers=None, default_home="IND", **fields):
-    return build_intent("the query", reading(**fields), REFERENCE, answers, default_home)
+def intent(answers=None, **fields):
+    return build_intent("the query", reading(**fields), REFERENCE, answers)
 
 
 # ---------- what the reader said ----------
 
 def test_reading_is_looked_up_in_the_official_lists():
-    i = intent(product="fresh mangoes", counterpart_country="ARE", home_country="PAK")
-    assert (i.product.code, i.counterpart.name, i.home.name) == ("080450", "United Arab Emirates", "Pakistan")
+    i = intent(product="fresh mangoes", counterpart_country="ARE")
+    assert (i.product.code, i.counterpart.name, i.home.name) == ("080450", "United Arab Emirates", "India")
     assert not i.home_assumed
 
 
 def test_unknown_codes_from_the_reader_are_dropped_not_guessed():
-    i = intent(product="fresh mangoes", counterpart_country="XYZ", home_country="ATL", default_home=None)
-    assert i.counterpart is None and i.home is None
+    i = intent(product="fresh mangoes", counterpart_country="XYZ")
+    assert i.counterpart is None
 
 
-def test_default_home_is_used_and_marked_assumed():
-    i = intent(product="fresh mangoes")
-    assert i.home.key == "IND" and i.home_assumed
+def test_the_home_is_always_india():
+    assert intent(product="fresh mangoes").home.key == "IND"
+    assert intent(product="fresh mangoes", home_country="PAK").home.key == "IND"  # the pipeline declines
 
 
-def test_no_default_home_means_unknown_home():
-    i = intent(product="fresh mangoes", default_home=None)
-    assert i.home is None and not i.home_assumed
+def test_unknown_direction_is_local_until_asked():
+    i = intent(direction="unknown", product="papad")
+    assert (i.direction, i.direction_known, i.trade) == ("local", False, False)
+    assert intent(Answers(direction="export"), direction="unknown").direction_known
 
 
-def test_unknown_direction_defaults_to_export():
-    assert intent(direction="unknown").direction == "export"
+@pytest.mark.parametrize("direction", ["local", "national"])
+def test_local_and_national_plans_use_no_trade_data(direction):
+    i = intent(direction=direction, product="lentil papad", counterpart_country="ARE", city="Pune")
+    assert (i.product, i.product_candidates, i.counterpart) == (None, (), None)
+    assert (i.product_words, i.city, i.trade) == ("lentil papad", "Pune", False)
+    assert trade_queries(i) == [] and intent_gaps(i) == []
 
 
 def test_counterpart_same_as_home_is_dropped():
@@ -71,10 +75,10 @@ def test_no_product_named_means_none_and_no_search_of_the_raw_query():
 # ---------- answers ----------
 
 def test_answers_override_the_reading():
-    answers = Answers(product="100630", market="GBR", home="LKA", direction="import")
+    answers = Answers(product="100630", market="GBR", home="IND", direction="import", city="Surat")
     i = intent(answers, product="fresh mangoes", counterpart_country="ARE")
-    assert (i.product.code, i.counterpart.key, i.home.key, i.direction) == ("100630", "GBR", "LKA", "import")
-    assert not i.home_assumed
+    assert (i.product.code, i.counterpart.key, i.home.key, i.direction) == ("100630", "GBR", "IND", "import")
+    assert i.city == "Surat" and not i.home_assumed
 
 
 def test_product_query_answer_is_searched():
@@ -88,7 +92,8 @@ def test_other_and_not_sure():
     assert i.product is None and i.product_declined and i.counterpart is None
 
 
-@pytest.mark.parametrize("answers", [Answers(product="999999"), Answers(market="ATL"), Answers(home="XYZ")])
+@pytest.mark.parametrize("answers", [Answers(product="999999"), Answers(market="ATL"), Answers(home="XYZ"),
+                                     Answers(home="LKA")])
 def test_answers_must_be_in_the_official_lists(answers):
     with pytest.raises(UnknownAnswer):
         intent(answers)
@@ -107,10 +112,10 @@ def test_trade_query_needs_product_and_home():
     assert intent_gaps(i) == []
 
 
-def test_gaps_when_product_or_home_missing():
-    i = intent(default_home=None)
+def test_gaps_when_the_product_is_missing():
+    i = intent()
     assert trade_queries(i) == []
-    assert intent_gaps(i) == [PRODUCT_GAP, HOME_GAP]
+    assert intent_gaps(i) == [PRODUCT_GAP]
 
 
 # ---------- the reader's suggested HS code ----------

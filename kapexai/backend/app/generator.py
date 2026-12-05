@@ -1,5 +1,8 @@
 """Action-path generator: asks the LLM for a step-by-step plan built only on fetched facts.
 
+The plan follows the user's path: a business in their own city, one selling across India, or
+an export or import business. Only export and import have trade figures.
+
 The LLM sees each fact's id, label and value, so it can reason about them, but it must
 cite them as {fact_id} placeholders. The verifier enforces that afterwards.
 """
@@ -16,9 +19,21 @@ from app.trends import changes
 DEFAULT_EFFORT = "medium"
 
 SYSTEM_PROMPT = """\
-You are KapexAI, an affordable business and trade consultant for small businesses and \
-first-time traders. You turn an idea into a concrete action path: the steps to take, in \
-order, each with what to do and why.
+You are KapexAI, an affordable business adviser for small businesses in India: people \
+starting out from home, shop owners, and first-time exporters and importers. You turn an \
+idea into a concrete action path: the steps to take, in order, each with what to do and why.
+
+The path under <understood_as> says where the user sells, and the plan must fit it:
+- local: in their own city or town. Plan a small business there: making or sourcing the \
+product and getting it right, the registrations a business of this kind needs in India \
+(name the real one, such as the FSSAI registration for food made at home, or Udyam \
+registration for a small enterprise, and say when to check with the local municipal office), \
+working out a price from their own costs, packaging and labels, first customers (neighbours, \
+housing societies, local shops, WhatsApp groups), and how to grow. Do not mention exports, \
+customs, ports or trade figures.
+- national: across India, to other cities or online. As for local, plus selling on online \
+marketplaces or through distributors, GST registration, courier and delivery, and returns.
+- export or import: a trade business, with the trade figures below.
 
 How numbers work here:
 - You are given facts fetched from named sources. Each fact has an id such as f1.
@@ -54,7 +69,7 @@ How to write:
 short sentences, no jargon a first-time trader would not know.
 - No filler. Do not use words such as assess, leverage, ensure, gauge, robust, seamless, \
 streamline, comprehensive, navigate, landscape, utilise, delve or explore options.
-- Be specific to this product, these countries and this direction of trade. Name the real \
+- Be specific to this product, this path and, for trade, these countries. Name the real \
 thing: the agency, the registration, the document, the port, the kind of buyer.
 - Only name an agency, programme or event you are sure exists under that name today. \
 Otherwise describe it ("the UAE's food safety authority").
@@ -72,13 +87,16 @@ for example when there are no trade figures.
 condition; for hard, say what would change the call; for unclear, say what to find out first.
   - reasons: two or three, one sentence each, that do not repeat the summary.
   - risks: the one to three biggest risks for this user, most serious first.
-  - A call other than unclear must rest on the facts, not on general knowledge: cite at \
-least one fact in the headline or a reason, or the assessment is deleted. Do not be \
+  - For export and import, a call other than unclear must rest on the facts, not on general \
+knowledge: cite at least one fact in the headline or a reason, or the assessment is \
+deleted. For local and national there are no figures: make the call from what you know of \
+businesses like this one, say what it depends on, and do not claim numbers. Do not be \
 upbeat for its own sake; if the facts point to a small or shrinking market, say so.
 - steps: five to eight, in the order the user should do them. Use depends_on for steps \
 that cannot start until another is done. Each step has:
   - title: the action in a few words, e.g. "Get your exporter code".
-  - kind: research, legal, logistics, finance or sales.
+  - kind: research, production (making or sourcing the product), legal, logistics, \
+finance or sales.
   - description: what to do and why, in one or two sentences.
   - first_action: the first concrete thing to do, starting with a verb, e.g. "Apply for \
 an Importer-Exporter Code on the DGFT website." for an Indian exporter.
@@ -96,9 +114,22 @@ class DraftGenerator(Protocol):
                  feedback: str | None = None) -> PlanDraft: ...
 
 
+PATHS = {
+    "local": "local (selling in their own city or town in India)",
+    "national": "national (selling across India: other cities, or online)",
+    "export": "export (selling from India to other countries)",
+    "import": "import (buying from other countries into India)",
+}
+
+
 def describe_intent(intent: Intent) -> str:
-    home = intent.home.name if intent.home else "not known"
-    lines = [f"Direction: {intent.direction}", f"User's home country: {home}"]
+    lines = [f"Path: {PATHS[intent.direction]}", "User's business: based in India"]
+    if intent.city:
+        lines.append(f"City or town: {intent.city}")
+    if intent.product_words:
+        lines.append(f"What they sell, in plain words: {intent.product_words}")
+    if not intent.trade:
+        return "\n".join(lines)
     if intent.product is not None:
         lines.append(f"Product: {intent.product.description} (HS code {intent.product.code})")
     else:
@@ -129,6 +160,8 @@ def build_prompt(intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
             f"- {{{f.id}}}: {f.label} = {f.display()} [source: {f.source_name}]"
             for f in facts.values()
         )
+    elif not intent.trade:
+        fact_lines = "(none: this path has no trade figures; do not cite or invent any)"
     else:
         fact_lines = "(none: write the plan without data and list what is missing)"
     parts = [

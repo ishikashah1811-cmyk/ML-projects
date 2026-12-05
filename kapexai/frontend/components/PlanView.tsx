@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { PATH_NAMES, isTrade } from "@/lib/intake";
 import { day, exactFact, longDate, market, planKey, sourceNumbers } from "@/lib/plan";
 import type { Answers, Plan, Understood } from "@/lib/types";
 import { AskBox } from "./AskBox";
@@ -100,11 +101,17 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
             <dd>{longDate(prepared)}</dd>
           </div>
           <div>
+            <dt>Path</dt>
+            <dd>{PATH_NAMES[plan.direction]}</dd>
+          </div>
+          <div>
             <dt>Based on</dt>
             <dd>
-              {facts.length === 0
-                ? "No trade figures"
-                : `${facts.length} sourced ${facts.length === 1 ? "figure" : "figures"}`}
+              {facts.length > 0
+                ? `${facts.length} sourced ${facts.length === 1 ? "figure" : "figures"}`
+                : isTrade(plan.direction)
+                  ? "No trade figures"
+                  : "Adviser guidance, no market figures"}
             </dd>
           </div>
         </dl>

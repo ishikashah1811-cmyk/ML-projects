@@ -15,9 +15,10 @@ import { Questions } from "./Questions";
 const SAMPLE_PLAN = normalizePlan(sample as Plan);
 
 const EXAMPLES = [
+  "Start a papad business from home in my city",
+  "Sell handmade candles across India online",
   "Export Alphonso mangoes from India to Dubai",
   "Import cashew nuts from Vietnam",
-  "Sell basmati rice to the UK",
 ];
 
 type State =
@@ -112,7 +113,7 @@ export function Planner() {
           <a className="wordmark" href="/">
             <Logo size={32} />
             <span className="brand">KapexAI</span>
-            <span className="brand-sub">Export &amp; import advisory</span>
+            <span className="brand-sub">Small business advisory</span>
           </a>
           <nav className="topnav" aria-label="Site">
             <a href="#how">How it works</a>
@@ -126,15 +127,16 @@ export function Planner() {
       <main className="page">
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow">Market-entry assessment</p>
-            <h1>Find out if your trade idea is worth pursuing</h1>
+            <p className="eyebrow">For businesses in India</p>
+            <h1>Turn your business idea into a clear plan</h1>
             <p className="lede">
-              Tell us what you want to sell abroad or buy from abroad. You get an advisory report: an honest
-              assessment, the market in numbers and a step-by-step plan, with every figure traced to its source.
+              Papad made at home for your neighbourhood, candles sold online across India, or mangoes shipped
+              abroad: tell us your idea. You get an honest assessment and a step-by-step plan, with the
+              registrations you need and the first thing to do.
             </p>
             <ul className="assurances">
-              <li>Trade figures from UN Comtrade, the United Nations&rsquo; trade database</li>
-              <li>Every number in the report is footnoted to its source</li>
+              <li>Plans for selling in your city, across India, or abroad</li>
+              <li>Export and import figures from UN Comtrade, each footnoted to its source</li>
               <li>What we could not verify is listed, never guessed</li>
             </ul>
           </div>
@@ -148,14 +150,14 @@ export function Planner() {
           >
             <h2 className="brief-title">Request your report</h2>
             <p className="muted">Takes about a minute. No account needed.</p>
-            <label htmlFor="query">What do you want to sell or buy, and where?</label>
+            <label htmlFor="query">What business do you want to start or grow?</label>
             <textarea
               id="query"
               ref={input}
               rows={4}
               maxLength={2000}
               value={query}
-              placeholder="e.g. I want to export Alphonso mangoes from India to Dubai"
+              placeholder="e.g. I want to start a papad business from home in Indore"
               aria-describedby="query-help"
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -163,8 +165,8 @@ export function Planner() {
               }}
             />
             <p id="query-help" className="brief-help">
-              Name the product and, if you know them, your country and the market. We&rsquo;ll ask about
-              anything missing.
+              Say what you make or sell, and where: your city, across India, or abroad. We&rsquo;ll ask
+              about anything missing.
             </p>
             <button type="submit" className="primary" disabled={busy}>
               Get my report
@@ -174,7 +176,7 @@ export function Planner() {
               {state.status === "reading" && <Waiting message="Reviewing your request…" onCancel={cancel} />}
               {state.status === "planning" && (
                 <Waiting
-                  message="Gathering trade figures and preparing your report…"
+                  message="Preparing your report…"
                   note="This can take a minute."
                   onCancel={cancel}
                 />
@@ -240,7 +242,7 @@ export function Planner() {
       <footer className="site-foot">
         <div className="site-foot-inner">
           <p>
-            <strong>KapexAI</strong> &middot; Export &amp; import advisory
+            <strong>KapexAI</strong> &middot; Small business advisory, India
           </p>
           <p>Trade figures: UN Comtrade. Guidance only, not legal, tax or financial advice.</p>
         </div>
@@ -252,11 +254,11 @@ export function Planner() {
 const STEPS: [string, string][] = [
   [
     "Describe your idea",
-    "A sentence or two: the product, and where you want to sell it or buy it from. If something is unclear, we ask.",
+    "A sentence or two: what you make or sell, and where you want to sell it. If something is unclear, we ask.",
   ],
   [
-    "We check the official figures",
-    "We look up what your country trades in that product, and with which countries, in UN Comtrade.",
+    "We plan your path",
+    "In your city or across India: registrations, pricing and first customers. For export or import, we also check the official trade figures in UN Comtrade.",
   ],
   [
     "You get an advisory report",
@@ -266,7 +268,7 @@ const STEPS: [string, string][] = [
 
 const CONTENTS: [string, string][] = [
   ["Our assessment", "A clear verdict on the idea, with the reasons and the biggest risks"],
-  ["The market in numbers", "Trade value, growth and your market’s share, charted"],
+  ["The market in numbers", "For export and import: trade value, growth and your market’s share, charted"],
   ["Your action plan", "Steps in order, each with a first action and a finish line"],
   ["Strategic analysis", "Frameworks such as SWOT, applied to your idea"],
   ["What we could not verify", "The gaps to check yourself before you commit money"],

@@ -20,6 +20,9 @@ export function AssessmentCard({ assessment: a, plan, numbers }: Props) {
           {VERDICT_LABELS[a.verdict]}
         </p>
         {a.headline && <p className="verdict-headline">{text(a.headline)}</p>}
+        {a.fact_ids.length === 0 && a.verdict !== "unclear" && (
+          <p className="verdict-basis muted">Based on experience with businesses like yours, not on market figures.</p>
+        )}
         {(a.reasons.length > 0 || a.risks.length > 0) && (
           <div className="assessment-cols">
             {a.reasons.length > 0 && (

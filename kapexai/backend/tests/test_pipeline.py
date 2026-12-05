@@ -4,7 +4,7 @@ from app.draft import DraftStep, PlanDraft
 from app.fetchers import FetchError
 from app.llm import BadOutputError, LLMError, RefusalError
 from app.pipeline import FETCH_FAILED_GAP, OutOfScope, PlanningFailed
-from app.planner import HOME_GAP, PRODUCT_GAP, Answers, UnknownAnswer
+from app.planner import PRODUCT_GAP, Answers, UnknownAnswer
 from app.reference import ReferenceUnavailable
 from tests.fakes import FakeFetcher, FakeReader, StaticReference, good_draft, pipeline
 
@@ -41,10 +41,20 @@ def test_unknown_product_skips_fetch_and_reports_gap():
     assert plan.insufficient_data[0] == PRODUCT_GAP
 
 
-def test_unknown_home_skips_fetch_and_reports_gap():
-    p, fetcher, *_ = pipeline(good_draft("Talk to buyers."), default_home=None)
-    plan = p.run(MANGOES_TO_UAE).plan
-    assert fetcher.calls == [] and HOME_GAP in plan.insufficient_data
+def test_a_business_outside_india_is_declined():
+    p, fetcher, gen, _ = pipeline(good_draft(), reader=FakeReader(home_country="PAK"))
+    with pytest.raises(OutOfScope, match="based in India"):
+        p.run("export mangoes from Pakistan")
+    assert fetcher.calls == [] and gen.calls == []
+    assert p.intake("export mangoes from Pakistan").status == "out_of_scope"
+
+
+def test_a_local_business_gets_a_plan_without_trade_data():
+    p, fetcher, gen, _ = pipeline(good_draft("Get your FSSAI registration."),
+                                  reader=FakeReader(direction="local", product="lentil papad"))
+    plan = p.run("I want to open a papad business in my city").plan
+    assert fetcher.calls == [] and plan.facts == {} and plan.direction == "local"
+    assert plan.insufficient_data == ["Freight rates"]  # the draft's own; no product-code gap
 
 
 def test_fetch_failure_becomes_a_gap_not_a_crash():
@@ -92,8 +102,8 @@ def test_facts_need_no_generator():
 def test_without_a_reader_rules_read_the_query():
     p, fetcher, *_ = pipeline(good_draft())
     p.reader = None
-    p.run("export mangoes from Pakistan to United Arab Emirates")
-    assert (fetcher.calls[0].reporter.key, fetcher.calls[0].focus_partner.key) == ("PAK", "ARE")
+    p.run("export mangoes from India to United Arab Emirates")
+    assert (fetcher.calls[0].reporter.key, fetcher.calls[0].focus_partner.key) == ("IND", "ARE")
 
 
 # ---------- scope ----------
@@ -144,7 +154,7 @@ def test_intake_needs_input_for_close_products():
 def test_intake_ready_when_only_optional_questions():
     intake = pipeline()[0].intake("export mangoes")
     assert intake.status == "ready"
-    assert {q.id for q in intake.questions} == {"market", "home"}
+    assert {q.id for q in intake.questions} == {"market"}
 
 
 def test_intake_out_of_scope_has_message_and_no_questions():

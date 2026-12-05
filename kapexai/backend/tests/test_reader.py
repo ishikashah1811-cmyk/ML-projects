@@ -135,3 +135,24 @@ def test_rule_reader_keeps_request_words_out_of_the_product():
 
 def test_rule_reader_is_always_in_scope():
     assert rule("write me a poem").in_scope
+
+
+@pytest.mark.parametrize("query, path", [
+    ("I want to open a papad business in my city", "local"),
+    ("start a tiffin service from home", "local"),
+    ("मेरे शहर में पापड़ का बिज़नेस शुरू करना है", "local"),
+    ("sell handmade candles across India online", "national"),
+    ("पूरे भारत में अचार बेचना है", "national"),
+    ("export mangoes", "export"),
+    ("sell basmati rice in Japan", "export"),  # a foreign market named
+    ("आम का निर्यात करना है", "export"),
+    ("import cashew nuts from Viet Nam", "import"),
+    ("how do I start a pickle business", "unknown"),  # asked, not guessed
+])
+def test_rule_reader_finds_the_path(query, path):
+    assert rule(query).direction == path
+
+
+def test_rule_reader_product_without_path_words():
+    assert rule("I want to open a papad business in my city").product == "papad"
+    assert rule("sell handmade candles across India online").product == "handmade candles"

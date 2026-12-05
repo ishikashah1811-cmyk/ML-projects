@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { PlanError, requestCountries } from "@/lib/api";
-import { type Changes, replanAnswers } from "@/lib/intake";
-import type { Answers, Countries, Understood } from "@/lib/types";
+import { type Changes, PATH_LABELS, forLine, isTrade, replanAnswers } from "@/lib/intake";
+import type { Answers, Countries, Path, Understood } from "@/lib/types";
 
 /** The country lists are the same for every plan: download them once per page. */
 let countriesOnce: Promise<Countries> | null = null;
@@ -18,16 +18,11 @@ interface Props {
 /** What the plan is for, in one line, and a form to change it and plan again. */
 export function ChangePlan({ understood: u, answers, onSubmit }: Props) {
   const [open, setOpen] = useState(false);
-  const exports = u.direction === "export";
-  const product = u.product ? `${u.product.name} (HS ${u.product.key})` : "your product";
-  const home = u.home?.name ?? "your country";
-  const other = u.counterpart?.name ?? "any market";
 
   return (
     <section className="change" aria-label="What this plan is for">
       <p className="for-line">
-        {exports ? "Exporting" : "Importing"} <strong>{product}</strong> {exports ? "from" : "into"}{" "}
-        <strong>{home}</strong> {exports ? "to" : "from"} <strong>{other}</strong>
+        {forLine(u).map((part, i) => (part.strong ? <strong key={i}>{part.text}</strong> : <span key={i}>{part.text}</span>))}
         {!open && (
           <>
             {" "}
@@ -48,6 +43,8 @@ export function ChangePlan({ understood: u, answers, onSubmit }: Props) {
   );
 }
 
+const PATHS: Path[] = ["local", "national", "export", "import"];
+
 function ChangeForm({ understood: u, onSubmit, onCancel }: {
   understood: Understood;
   onSubmit: (changes: Changes) => void;
@@ -56,21 +53,23 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
   const initial: Changes = {
     direction: u.direction,
     product: "",
-    home: u.home?.key ?? "",
     market: u.counterpart?.key ?? "not_sure",
+    city: u.city ?? "",
   };
   const [changes, setChanges] = useState<Changes>(initial);
   const [countries, setCountries] = useState<Countries | null>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Changes>) => setChanges((c) => ({ ...c, ...patch }));
+  const trade = isTrade(changes.direction);
   const changed =
     changes.direction !== initial.direction ||
     changes.product.trim() !== "" ||
-    changes.home !== initial.home ||
-    changes.market !== initial.market;
-  const exports = changes.direction === "export";
+    (trade && changes.market !== initial.market) ||
+    changes.city.trim() !== initial.city;
+  const known = u.product_words || u.product?.name;
 
   useEffect(() => {
+    if (!trade || countries) return;
     let live = true;
     (countriesOnce ??= requestCountries())
       .then((c) => live && setCountries(c))
@@ -81,7 +80,7 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
     return () => {
       live = false;
     };
-  }, []);
+  }, [trade, countries]);
 
   return (
     <form
@@ -92,9 +91,9 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
       }}
     >
       <fieldset className="field">
-        <legend>Direction</legend>
+        <legend>Where you sell</legend>
         <div className="segmented">
-          {(["export", "import"] as const).map((d) => (
+          {PATHS.map((d) => (
             <label key={d} className={changes.direction === d ? "is-on" : undefined}>
               <input
                 type="radio"
@@ -103,50 +102,51 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
                 checked={changes.direction === d}
                 onChange={() => set({ direction: d })}
               />
-              {d === "export" ? "Export (sell abroad)" : "Import (buy from abroad)"}
+              {PATH_LABELS[d]}
             </label>
           ))}
         </div>
       </fieldset>
 
       <div className="field">
-        <label htmlFor="change-product">Product</label>
+        <label htmlFor="change-product">What you sell</label>
         <input
           id="change-product"
           type="text"
           maxLength={200}
           value={changes.product}
-          placeholder={u.product ? `Keep: ${u.product.name}` : "Describe your product"}
+          placeholder={known ? `Keep: ${known}` : "Describe your product"}
           onChange={(e) => set({ product: e.target.value })}
         />
       </div>
 
-      {error && <p className="error">{error}</p>}
-      {!countries && !error && <p className="muted">Loading the country lists…</p>}
-      {countries && (
-        <div className="change-grid">
-          <div className="field">
-            <label htmlFor="change-home">Your country</label>
-            <select id="change-home" value={changes.home} onChange={(e) => set({ home: e.target.value })}>
-              {!changes.home && <option value="">Choose…</option>}
-              {countries.reporters.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="change-market">{exports ? "Selling to" : "Buying from"}</label>
-            <select id="change-market" value={changes.market} onChange={(e) => set({ market: e.target.value })}>
-              <option value="not_sure">Not sure yet: show me the biggest markets</option>
-              {countries.partners.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
+      {changes.direction === "local" && (
+        <div className="field">
+          <label htmlFor="change-city">Your city or town</label>
+          <input
+            id="change-city"
+            type="text"
+            maxLength={80}
+            value={changes.city}
+            placeholder="For example, Indore"
+            onChange={(e) => set({ city: e.target.value })}
+          />
+        </div>
+      )}
+
+      {trade && error && <p className="error">{error}</p>}
+      {trade && !countries && !error && <p className="muted">Loading the country list…</p>}
+      {trade && countries && (
+        <div className="field">
+          <label htmlFor="change-market">{changes.direction === "export" ? "Selling to" : "Buying from"}</label>
+          <select id="change-market" value={changes.market} onChange={(e) => set({ market: e.target.value })}>
+            <option value="not_sure">Not sure yet: show me the biggest markets</option>
+            {countries.partners.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 

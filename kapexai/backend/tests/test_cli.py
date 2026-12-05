@@ -105,6 +105,14 @@ def test_questions_lists_official_choices(monkeypatch, capsys):
     assert "100630" in out
 
 
+def test_questions_ask_the_path_first(monkeypatch, capsys):
+    use(monkeypatch, reader=FakeReader(direction="unknown", product="papad"))
+    assert cli.main(["--questions", "papad business"]) == 0
+    out = capsys.readouterr().out
+    assert "Where do you want to sell? (required, answer with --direction)" in out
+    assert "local      In my city or town" in out
+
+
 def test_out_of_scope_exits_non_zero(monkeypatch, capsys):
     use(monkeypatch, reader=FakeReader(in_scope=False, reason="We only plan businesses."))
     assert cli.main(["write me a poem"]) == 1

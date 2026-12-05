@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { PlanError, requestAnswer } from "@/lib/api";
-import { suggestedQuestions } from "@/lib/plan";
+import { askExample, suggestedQuestions } from "@/lib/plan";
 import type { Plan, Reply, Turn } from "@/lib/types";
 import { FactText } from "./FactText";
 
@@ -52,7 +52,11 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
   return (
     <section id="ask" className="section ask-box" aria-labelledby="ask-title">
       <h3 id="ask-title">Questions about this report</h3>
-      <p className="muted">Ask anything about the plan. Answers follow the same rule as the report: every number comes from a source listed below.</p>
+      <p className="muted">
+        {Object.keys(plan.facts).length > 0
+          ? "Ask anything about the plan. Answers follow the same rule as the report: every number comes from a source listed below."
+          : "Ask anything about the plan. Answers never make up figures: where a number would matter, we tell you how to find it."}
+      </p>
 
       {exchanges.length > 0 && (
         <ol className="thread" aria-live="polite">
@@ -103,7 +107,7 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
           type="text"
           maxLength={500}
           value={text}
-          placeholder="e.g. Do I need a cold store at the port?"
+          placeholder={askExample(plan)}
           onChange={(e) => setText(e.target.value)}
         />
         <button type="submit" className="primary" disabled={busy || text.trim().length < 3}>

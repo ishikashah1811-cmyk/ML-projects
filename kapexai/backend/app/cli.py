@@ -56,10 +56,14 @@ def format_intake(intake: Intake) -> str:
     if intake.status == "out_of_scope":
         return f"Out of scope: {intake.message}"
     u = intake.understood
-    home = f"{u.home.name} ({u.home.key}){' (assumed)' if u.home_assumed else ''}" if u.home else "not known"
-    lines = [f"Status: {intake.status}", f"Direction: {u.direction}", f"Home: {home}",
-             f"Product: {f'{u.product.name} (HS {u.product.key})' if u.product else 'not matched'}",
-             f"Counterpart: {f'{u.counterpart.name} ({u.counterpart.key})' if u.counterpart else 'none'}"]
+    lines = [f"Status: {intake.status}", f"Path: {u.direction}"]
+    if u.product_words:
+        lines.append(f"What you sell: {u.product_words}")
+    if u.city:
+        lines.append(f"City or town: {u.city}")
+    if u.direction in ("export", "import"):
+        lines += [f"Product: {f'{u.product.name} (HS {u.product.key})' if u.product else 'not matched'}",
+                  f"Counterpart: {f'{u.counterpart.name} ({u.counterpart.key})' if u.counterpart else 'none'}"]
     for q in intake.questions:
         flag = "--" + q.id.replace("_", "-")
         lines += ["", f"{q.text} ({'required' if q.required else 'optional'}, answer with {flag})"]
@@ -149,8 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--product", help=f"an HS code from the questions, or '{OTHER_PRODUCT}'")
     parser.add_argument("--product-query", help="describe the product in your own words")
     parser.add_argument("--market", help=f"a country code from the questions (e.g. GBR), or '{NOT_SURE}'")
-    parser.add_argument("--home", help="a country code from the questions, e.g. IND")
-    parser.add_argument("--direction", choices=["export", "import"])
+    parser.add_argument("--direction", choices=["local", "national", "export", "import"],
+                        help="where you sell: your city, across India, or abroad")
+    parser.add_argument("--city", help="your city or town, for a local business")
     parser.add_argument("-o", "--output", metavar="FILE", help="write to FILE (UTF-8) instead of the screen")
     parser.add_argument("-v", "--verbose", action="store_true", help="log what the verifier dropped")
     args = parser.parse_args(argv)
@@ -164,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.query:
             parser.error("a query is required")
         answers = Answers(product=args.product, product_query=args.product_query,
-                          market=args.market, home=args.home, direction=args.direction)
+                          market=args.market, direction=args.direction, city=args.city)
         if args.facts_only:
             emit(format_evidence(default_pipeline(use_llm=False).facts(args.query, answers)), args.output)
             return 0

@@ -2,7 +2,16 @@
 
 import { useState } from "react";
 
-import { OTHER_PRODUCT, type Values, asRadio, canSkip, initialValues, missingRequired } from "@/lib/intake";
+import {
+  OTHER_PRODUCT,
+  PATH_NAMES,
+  type Values,
+  asRadio,
+  canSkip,
+  initialValues,
+  isTrade,
+  missingRequired,
+} from "@/lib/intake";
 import type { Answers, Intake, Question, Understood } from "@/lib/types";
 
 interface Props {
@@ -21,7 +30,9 @@ export function Questions({ intake, answers, busy, onSubmit }: Props) {
   return (
     <section className="intake" aria-labelledby="intake-title">
       <h2 id="intake-title">A few details first</h2>
-      {intake.understood && <UnderstoodSummary understood={intake.understood} />}
+      {intake.understood && (
+        <UnderstoodSummary understood={intake.understood} pathAsked={intake.questions.some((q) => q.id === "direction")} />
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -49,13 +60,16 @@ export function Questions({ intake, answers, busy, onSubmit }: Props) {
   );
 }
 
-function UnderstoodSummary({ understood: u }: { understood: Understood }) {
-  const rows: [string, string][] = [
-    ["Direction", u.direction === "export" ? "Export (selling abroad)" : "Import (buying from abroad)"],
-    ["Product", u.product ? `${u.product.name} (HS ${u.product.key})` : "Not matched yet"],
-    ["Your country", u.home ? `${u.home.name}${u.home_assumed ? " (assumed)" : ""}` : "Not known yet"],
-    [u.direction === "export" ? "Selling to" : "Buying from", u.counterpart ? u.counterpart.name : "Not chosen"],
-  ];
+function UnderstoodSummary({ understood: u, pathAsked }: { understood: Understood; pathAsked: boolean }) {
+  const rows: [string, string][] = [];
+  // While the path is being asked, the backend's reading of it is only a placeholder.
+  if (!pathAsked) rows.push(["Path", PATH_NAMES[u.direction]]);
+  rows.push(["What you sell", u.product_words || "Not said yet"]);
+  if (u.city) rows.push(["Where", u.city]);
+  if (!pathAsked && isTrade(u.direction)) {
+    rows.push(["Product code", u.product ? `${u.product.name} (HS ${u.product.key})` : "Not matched yet"]);
+    rows.push([u.direction === "export" ? "Selling to" : "Buying from", u.counterpart ? u.counterpart.name : "Not chosen"]);
+  }
   return (
     <dl className="understood">
       {rows.map(([term, value]) => (

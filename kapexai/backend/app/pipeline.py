@@ -1,7 +1,6 @@
 """End to end: query -> reader -> planner -> fetchers -> generator -> verifier -> Plan."""
 
 import logging
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
@@ -11,8 +10,8 @@ from app.fetchers.base import FactBook, FetchError, TradeFetcher
 from app.generator import ActionPathGenerator, DraftGenerator
 from app.intake import Countries, Intake, countries, questions_for, understood
 from app.llm import BadOutputError, LLMError, RefusalError, settings_from_env
-from app.planner import Answers, Intent, build_intent, intent_gaps, trade_queries
-from app.reader import DECLINED_REASON, LLMReader, Reader, Reading, RuleReader
+from app.planner import INDIA, Answers, Intent, build_intent, intent_gaps, trade_queries
+from app.reader import DECLINED_REASON, OUTSIDE_INDIA_REASON, LLMReader, Reader, Reading, RuleReader
 from app.reference import ReferenceData, ReferenceStore
 from app.schemas import Fact, Plan
 from app.verifier import VerificationError, VerificationReport, verify
@@ -85,13 +84,12 @@ class PlanResult:
 
 class PlanPipeline:
     def __init__(self, fetcher: TradeFetcher, generator: DraftGenerator, *, reader: Reader | None,
-                 reference: ReferenceSource, default_home: str | None = None, max_attempts: int = 2):
+                 reference: ReferenceSource, max_attempts: int = 2):
         """`reader=None` reads queries with simple rules and no LLM (no scope check)."""
         self.fetcher = fetcher
         self.generator = generator
         self.reader = reader
         self.reference = reference
-        self.default_home = default_home
         self.max_attempts = max_attempts
 
     def read(self, query: str) -> Reading:
@@ -103,7 +101,11 @@ class PlanPipeline:
         reading = self.read(query)
         if not reading.in_scope:
             raise OutOfScope(reading.reason)
-        return build_intent(query, reading, self.reference.get(), answers, self.default_home)
+        ref = self.reference.get()
+        home = reading.home_country.strip()
+        if home and ref.country(home) not in (None, ref.country(INDIA)):
+            raise OutOfScope(OUTSIDE_INDIA_REASON)
+        return build_intent(query, reading, ref, answers)
 
     def intake(self, query: str, answers: Answers | None = None) -> Intake:
         """What we understood and what to ask. Fetches no trade data and writes no plan."""
@@ -133,7 +135,7 @@ class PlanPipeline:
         for attempt in range(1, self.max_attempts + 1):
             try:
                 draft = self.generator.generate(intent, facts, gaps, feedback)
-                plan, report = verify(draft, facts, query=query, gaps=gaps)
+                plan, report = verify(draft, facts, query=query, gaps=gaps, direction=intent.direction)
             except RefusalError as e:
                 if best is not None:
                     break
@@ -172,17 +174,14 @@ def default_pipeline(*, use_llm: bool = True) -> PlanPipeline:
     Everything is configured from the environment (see backend/.env.example). With
     use_llm=False, queries are read by simple rules and no LLM is used.
     """
-    default_home = os.environ.get("KAPEXAI_DEFAULT_HOME") or None
     reference = ReferenceStore()
     if not use_llm:
-        return PlanPipeline(ComtradeFetcher(), _NoGenerator(), reader=None, reference=reference,
-                            default_home=default_home)
+        return PlanPipeline(ComtradeFetcher(), _NoGenerator(), reader=None, reference=reference)
     s = settings_from_env()
     generator = ActionPathGenerator(s.llm, model=s.plan_model, effort=s.plan_effort,
                                     max_tokens=s.plan_max_tokens)
     reader = LLMReader(s.llm, model=s.reader_model, effort=s.reader_effort, max_tokens=s.reader_max_tokens)
-    return PlanPipeline(ComtradeFetcher(), generator, reader=reader, reference=reference,
-                        default_home=default_home)
+    return PlanPipeline(ComtradeFetcher(), generator, reader=reader, reference=reference)
 
 
 class _NoGenerator:

@@ -1,5 +1,9 @@
 """Planner: turns a reading of the query, plus the user's answers, into an Intent.
 
+KapexAI plans businesses based in India, on one of four paths: selling in their own city
+(local), across India (national), abroad (export), or buying from abroad (import). Only the
+last two use trade data.
+
 Every product and country comes from Comtrade's official lists (app/reference.py). What the
 reader wrote is only a lookup key; anything that does not match the lists is dropped and
 asked about, never guessed.
@@ -13,13 +17,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.reader import Reading
 from app.reference import Country, Product, ReferenceData
 
-Direction = Literal["export", "import"]
+Direction = Literal["local", "national", "export", "import"]
+"""Where the user sells: their own city, across India, abroad; or buying from abroad."""
+TradeFlow = Literal["export", "import"]
+TRADE: frozenset[str] = frozenset({"export", "import"})
+DEFAULT_DIRECTION: Direction = "local"
+"""When neither the request nor an answer says: the most common small business."""
+INDIA = "IND"
 
 OTHER_PRODUCT = "other"
 NOT_SURE = "not_sure"
 
 PRODUCT_GAP = "Trade figures for your product (we could not tell which product code it is)"
-HOME_GAP = "Trade figures for your country (tell us where your business is based)"
+HOME_GAP = "Trade figures for India (the official country list could not be loaded)"
 
 
 class Answers(BaseModel):
@@ -33,7 +43,8 @@ class Answers(BaseModel):
     product_query: str | None = Field(default=None, max_length=200,
                                       description="The product in the user's own words, to search again")
     market: str | None = Field(default=None, description=f"A country key from the options, or '{NOT_SURE}'")
-    home: str | None = Field(default=None, description="A country key from the options")
+    home: str | None = Field(default=None, description=f"Only '{INDIA}': KapexAI plans businesses in India")
+    city: str | None = Field(default=None, max_length=80, description="The user's city or town")
 
 
 class UnknownAnswer(ValueError):
@@ -45,16 +56,27 @@ class Intent:
     query: str
     direction: Direction
     home: Country | None
-    """Where the user's business is. This is the Comtrade reporter."""
+    """India, from the official list: the Comtrade reporter. None only if the list lacks it."""
     home_assumed: bool
-    """True when the query did not say, and the configured default home was used."""
+    """Kept for API clients. Always False: the home is India, not an assumption."""
     product: Product | None
+    """The HS product, for export and import only."""
     counterpart: Country | None
     """Target market for an export, supplier country for an import."""
     product_candidates: tuple[Product, ...] = ()
     """Several products fit about equally well: the user should pick one."""
     product_declined: bool = False
     """The user said their product is none of the options."""
+    direction_known: bool = True
+    """False when neither the request nor an answer said where the user sells: ask."""
+    product_words: str = ""
+    """What the user sells, in their (or the reader's) own words."""
+    city: str | None = None
+
+    @property
+    def trade(self) -> bool:
+        """Export or import: the paths that use trade data."""
+        return self.direction in TRADE
 
 
 @dataclass(frozen=True)
@@ -62,7 +84,7 @@ class TradeQuery:
     """One Comtrade lookup: what `reporter` exports (or imports) of `product`, by partner."""
 
     reporter: Country
-    flow: Direction
+    flow: TradeFlow
     product: Product
     focus_partner: Country | None = None
 
@@ -74,21 +96,26 @@ def _country(ref: ReferenceData, key: str, what: str) -> Country:
     return country
 
 
-def build_intent(query: str, reading: Reading, ref: ReferenceData, answers: Answers | None = None,
-                 default_home: str | None = None) -> Intent:
+def build_intent(query: str, reading: Reading, ref: ReferenceData,
+                 answers: Answers | None = None) -> Intent:
     answers = answers or Answers()
 
-    direction: Direction = answers.direction or (
-        reading.direction if reading.direction != "unknown" else "export")
+    known = reading.direction != "unknown"
+    direction: Direction = answers.direction or (reading.direction if known else DEFAULT_DIRECTION)
+    home = ref.country(INDIA)
+    foreign = ref.country(reading.counterpart_country) if reading.counterpart_country else None
+    if not known and not answers.direction and foreign not in (None, home):
+        known, direction = True, "export"  # a foreign market was named: selling there
+    product_words = (answers.product_query or reading.product or "").strip()
+    city = (answers.city or reading.city or "").strip() or None
 
-    if answers.home:
-        home, assumed = _country(ref, answers.home, "country"), False
-    elif reading.home_country and (home := ref.country(reading.home_country)):
-        assumed = False
-    elif default_home and (home := ref.country(default_home)):
-        assumed = True
-    else:
-        home, assumed = None, False
+    if answers.home and ref.country(answers.home) != home:
+        raise UnknownAnswer(f"home '{answers.home}': KapexAI plans businesses based in India")
+
+    if direction not in TRADE:
+        return Intent(query, direction, home, False, None, None,
+                      direction_known=known or bool(answers.direction),
+                      product_words=product_words, city=city)
 
     if answers.market == NOT_SURE:
         counterpart = None
@@ -117,7 +144,9 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData, answers: Answ
                     break
         product, candidates = _with_suggestion(product, candidates, reading, ref)
 
-    return Intent(query, direction, home, assumed, product, counterpart, candidates, declined)
+    return Intent(query, direction, home, False, product, counterpart, candidates, declined,
+                  direction_known=known or bool(answers.direction), product_words=product_words,
+                  city=city)
 
 
 def _with_suggestion(product: Product | None, candidates: tuple[Product, ...], reading: Reading,
@@ -138,14 +167,16 @@ def _with_suggestion(product: Product | None, candidates: tuple[Product, ...], r
 
 
 def trade_queries(intent: Intent) -> list[TradeQuery]:
-    if intent.product is None or intent.home is None:
+    if not intent.trade or intent.product is None or intent.home is None:
         return []
     return [TradeQuery(intent.home, intent.direction, intent.product, intent.counterpart)]
 
 
 def intent_gaps(intent: Intent) -> list[str]:
     """What we already know we cannot back with data, before fetching anything."""
-    gaps = []
+    gaps: list[str] = []
+    if not intent.trade:
+        return gaps
     if intent.product is None:
         gaps.append(PRODUCT_GAP)
     if intent.home is None:

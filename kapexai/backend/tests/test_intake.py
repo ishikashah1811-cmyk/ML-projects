@@ -1,3 +1,5 @@
+import pytest
+
 from app.intake import questions_for, understood
 from app.planner import NOT_SURE, OTHER_PRODUCT, Answers, build_intent
 from app.reader import Reading
@@ -10,8 +12,8 @@ def reading(**fields) -> Reading:
     return Reading(**{**base, **fields})
 
 
-def ask(answers=None, default_home="IND", **fields):
-    intent = build_intent("q", reading(**fields), REFERENCE, answers, default_home)
+def ask(answers=None, **fields):
+    intent = build_intent("q", reading(**fields), REFERENCE, answers)
     return intent, questions_for(intent, REFERENCE, answers)
 
 
@@ -39,17 +41,26 @@ def test_unmatched_product_asks_for_a_description():
     assert qs[0].options == []
 
 
-def test_assumed_home_is_optional_with_default():
+def test_the_home_country_is_never_asked():
     _, qs = ask(product="fresh mangoes", counterpart_country="ARE")
-    (home,) = qs
-    assert (home.id, home.required, home.default) == ("home", False, "IND")
-    assert [o.label for o in home.options] == sorted(o.label for o in home.options)
-    assert "EUR" not in [o.value for o in home.options]  # groups are not countries
+    assert qs == []
 
 
-def test_unknown_home_is_required():
-    _, qs = ask(product="fresh mangoes", counterpart_country="ARE", default_home=None)
-    assert ids(qs) == [("home", "choice", True)]
+def test_where_to_sell_is_asked_first_and_alone():
+    _, qs = ask(direction="unknown", product="papad")
+    assert ids(qs) == [("direction", "choice", True)]
+    assert [o.value for o in qs[0].options] == ["local", "national", "export", "import"]
+
+
+@pytest.mark.parametrize("direction", ["local", "national"])
+def test_local_and_national_need_no_more_questions(direction):
+    _, qs = ask(direction=direction, product="lentil papad")
+    assert qs == []
+
+
+def test_once_answered_export_asks_its_own_questions():
+    _, qs = ask(Answers(direction="export"), direction="unknown", product="lentil papad", hs_code="190590")
+    assert ids(qs) == [("product", "choice", True), ("market", "choice", False)]
 
 
 def test_missing_market_is_optional_and_excludes_home():
@@ -90,11 +101,18 @@ def test_unmatched_product_can_be_skipped_after_describing_it():
 def test_understood():
     intent, _ = ask(product="fresh mangoes", counterpart_country="ARE")
     u = understood(intent)
-    assert (u.direction, u.home.key, u.home_assumed) == ("export", "IND", True)
-    assert (u.product.key, u.counterpart.name) == ("080450", "United Arab Emirates")
+    assert (u.direction, u.home.key, u.home_assumed) == ("export", "IND", False)
+    assert (u.product.key, u.counterpart.name, u.product_words) == ("080450", "United Arab Emirates",
+                                                                    "fresh mangoes")
 
 
 def test_understood_with_nothing_known():
-    intent, _ = ask(default_home=None)
+    intent, _ = ask()
     u = understood(intent)
-    assert u.home is None and u.product is None and u.counterpart is None
+    assert u.product is None and u.counterpart is None and u.product_words == ""
+
+
+def test_understood_for_a_local_business():
+    intent, _ = ask(direction="local", product="papad", city="Indore")
+    u = understood(intent)
+    assert (u.direction, u.product, u.product_words, u.city) == ("local", None, "papad", "Indore")

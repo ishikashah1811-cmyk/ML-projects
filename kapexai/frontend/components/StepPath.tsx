@@ -8,6 +8,7 @@ import { FactText } from "./FactText";
 
 const KIND_LABEL: Record<StepKind, string> = {
   research: "Research",
+  production: "Production",
   legal: "Legal",
   logistics: "Logistics",
   finance: "Finance",

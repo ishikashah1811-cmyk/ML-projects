@@ -80,8 +80,13 @@ class AnswerDraft(BaseModel):
     answer: str = Field(description=f"One to five sentences. {DATA_RULE}")
 
 
+PATHS = {"local": "a business in the user's own city or town in India",
+         "national": "a business selling across India", "export": "exporting from India",
+         "import": "importing into India"}
+
+
 def describe_plan(plan: Plan) -> str:
-    lines = [f"Title: {plan.title}"]
+    lines = [f"Title: {plan.title}", f"Path: {PATHS[plan.direction]}"]
     if plan.summary:
         lines.append(f"Summary: {plan.summary}")
     if a := plan.assessment:

@@ -1,6 +1,9 @@
 // Mirrors backend/app/schemas.py: the Plan JSON that POST /plan returns.
 
-export type StepKind = "research" | "legal" | "logistics" | "finance" | "sales";
+export type StepKind = "research" | "production" | "legal" | "logistics" | "finance" | "sales";
+
+/** Where the user sells: their own city, across India, or a trade business. */
+export type Path = "local" | "national" | "export" | "import";
 
 export type FrameworkName = "swot" | "porter" | "pestel" | "market_snapshot" | "unit_economics";
 
@@ -59,6 +62,8 @@ export interface Assessment {
 
 export interface Plan {
   query: string;
+  /** Older backends planned trade only; they send no direction, which reads as export. */
+  direction: Path;
   title: string;
   summary: string;
   /** Null when the model wrote no usable call, or the backend is older than assessments. */
@@ -73,14 +78,15 @@ export interface Plan {
 // Mirrors backend/app/intake.py and planner.Answers: what POST /intake returns, and the
 // answers both endpoints accept.
 
-export type QuestionId = "product" | "product_query" | "market" | "home";
+export type QuestionId = "direction" | "product" | "product_query" | "market";
 
 export interface Answers {
-  direction?: "export" | "import";
+  direction?: Path;
   product?: string;
   product_query?: string;
   market?: string;
-  home?: string;
+  /** City or town, for a local business. */
+  city?: string;
 }
 
 export interface Option {
@@ -103,11 +109,15 @@ export interface Choice {
 }
 
 export interface Understood {
-  direction: "export" | "import";
+  direction: Path;
+  /** Always India: KapexAI plans businesses based in India. */
   home: Choice | null;
   home_assumed: boolean;
   product: Choice | null;
   counterpart: Choice | null;
+  /** What the user sells, in their words. */
+  product_words: string;
+  city: string | null;
 }
 
 // Mirrors backend/app/ask.py: POST /ask, a follow-up question about a plan.

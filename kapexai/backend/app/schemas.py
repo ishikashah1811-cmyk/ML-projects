@@ -25,8 +25,15 @@ DEFAULT_DISCLAIMER = (
     "This is business and trade guidance, not tax, customs or legal advice. "
     "Confirm exact duties, licences and compliance details with a qualified professional."
 )
+# For a business that sells in India only: no customs or duties to speak of.
+HOME_DISCLAIMER = (
+    "This is business guidance, not tax or legal advice. "
+    "Confirm registrations, licences and tax details with a qualified professional, such as a chartered accountant."
+)
 
-StepKind = Literal["research", "legal", "logistics", "finance", "sales"]
+StepKind = Literal["research", "production", "legal", "logistics", "finance", "sales"]
+PlanPath = Literal["local", "national", "export", "import"]
+"""Where the user sells; the same values as planner.Direction."""
 Verdict = Literal["promising", "promising_if", "hard", "unclear"]
 """The adviser's call: promising, promising if a condition is met, hard, or not enough data to judge."""
 VERDICT_LABELS: dict[str, str] = {  # frontend/lib/plan.ts shows the same words
@@ -194,6 +201,7 @@ class Plan(BaseModel):
     """The one JSON the backend returns and the frontend renders."""
 
     query: str = Field(min_length=1)
+    direction: PlanPath = Field(default="export", description="Where the user sells")
     title: str = Field(min_length=1)
     summary: str = Field(
         default="", description="The short version, in a few sentences. Data only via placeholders."

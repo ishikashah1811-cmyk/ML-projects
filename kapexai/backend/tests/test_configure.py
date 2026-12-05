@@ -22,14 +22,14 @@ def run(tmp_path, answers, secret="gsk_secret", client=None):
 
 
 def test_groq_is_the_default_and_keeps_other_settings(tmp_path):
-    (tmp_path / ".env.example").write_text("KAPEXAI_DEFAULT_HOME=IND\nKAPEXAI_LLM_API_KEY=\n")
+    (tmp_path / ".env.example").write_text("KAPEXAI_CACHE_DIR=.cache\nKAPEXAI_LLM_API_KEY=\n")
     code, out, env = run(tmp_path, ["", ""])
     assert code == 0
     assert env["KAPEXAI_LLM_PROVIDER"] == "openai_compatible"
     assert env["KAPEXAI_LLM_BASE_URL"] == "https://api.groq.com/openai/v1"
     assert env["KAPEXAI_LLM_API_KEY"] == "gsk_secret"
     assert env["KAPEXAI_MODEL"] == "openai/gpt-oss-120b"
-    assert env["KAPEXAI_DEFAULT_HOME"] == "IND"  # untouched
+    assert env["KAPEXAI_CACHE_DIR"] == ".cache"  # untouched
     assert "You're ready" in out
 
 
@@ -85,10 +85,10 @@ def test_claude(tmp_path):
 
 
 def test_empty_key_changes_nothing(tmp_path):
-    (tmp_path / ".env").write_text("KAPEXAI_DEFAULT_HOME=IND\n")
+    (tmp_path / ".env").write_text("KAPEXAI_CACHE_DIR=.cache\n")
     code, out, env = run(tmp_path, ["1"], secret="  ")
     assert code == 1 and "nothing was changed" in out
-    assert env == {"KAPEXAI_DEFAULT_HOME": "IND"}
+    assert env == {"KAPEXAI_CACHE_DIR": ".cache"}
 
 
 def test_bad_choice(tmp_path):

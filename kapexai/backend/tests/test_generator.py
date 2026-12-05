@@ -28,8 +28,7 @@ def reading(**fields) -> Reading:
 
 
 INTENT = build_intent("I want to export mangoes to Dubai",
-                      reading(product="fresh mangoes", counterpart_country="ARE"), REFERENCE,
-                      default_home="IND")
+                      reading(product="fresh mangoes", counterpart_country="ARE"), REFERENCE)
 DRAFT = {
     "title": "Mango exports to the UAE",
     "steps": [
@@ -144,7 +143,16 @@ def test_prompt_carries_feedback_from_a_failed_attempt():
 
 def test_prompt_describes_intent():
     prompt = build_prompt(INTENT, FACTS, [])
-    assert "Direction: export" in prompt
-    assert "User's home country: India" in prompt
+    assert "Path: export (selling from India to other countries)" in prompt
+    assert "User's business: based in India" in prompt
     assert "Target market: United Arab Emirates" in prompt
     assert "HS code 080450" in prompt
+
+
+def test_a_local_prompt_has_no_trade_parts():
+    intent = build_intent("papad business in my city",
+                          reading(direction="local", product="lentil papad", city="Pune"), REFERENCE)
+    prompt = build_prompt(intent, {}, [])
+    assert "Path: local (selling in their own city or town in India)" in prompt
+    assert "City or town: Pune" in prompt and "What they sell, in plain words: lentil papad" in prompt
+    assert "HS code" not in prompt and "this path has no trade figures" in prompt

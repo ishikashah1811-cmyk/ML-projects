@@ -11,9 +11,11 @@ records why in a `VerificationReport`:
   inherit its dependencies, so the order still holds. A step's first action and "done
   when" are checked the same way, but may end up empty without dropping the step.
 - The summary is checked sentence by sentence, like a description.
-- The assessment's headline, reasons and risks are checked the same way. A call other than
-  'unclear' must cite a fact in its headline or a reason after that check; otherwise the
-  whole assessment is dropped, since a verdict that rests on no sourced data cannot stand.
+- The assessment's headline, reasons and risks are checked the same way. For export and
+  import, a call other than 'unclear' must cite a fact in its headline or a reason after
+  that check; otherwise the whole assessment is dropped, since a verdict on a trade that
+  rests on no sourced data cannot stand. Local and national plans have no figures, so their
+  call is the adviser's judgement, and the page says so.
 - A sentence whose words say the figures rose when the cited facts fell, or the other way
   round ("rose from {f2} to {f1}" when f1 is lower), is dropped. See app/trends.py.
 - "Needs" items (documents, agencies) may not carry data or placeholders; a bad one is dropped.
@@ -29,6 +31,8 @@ from dataclasses import dataclass, field
 
 from app.draft import DraftAssessment, DraftFramework, DraftStep, PlanDraft
 from app.schemas import (
+    DEFAULT_DISCLAIMER,
+    HOME_DISCLAIMER,
     PLACEHOLDER_RE,
     Assessment,
     Claim,
@@ -50,6 +54,7 @@ SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
 DEFAULT_TITLE = "Your action plan"
 STEP_TITLES = {
     "research": "Research",
+    "production": "Make your product",
     "legal": "Licences and compliance",
     "logistics": "Logistics",
     "finance": "Finance",
@@ -127,21 +132,27 @@ def verify(
     *,
     query: str,
     gaps: Iterable[str] = (),
+    direction: str = "export",
 ) -> tuple[Plan, VerificationReport]:
-    """Build the Plan from `draft`. `gaps` are code-made insufficient-data notes, kept as is."""
+    """Build the Plan from `draft`. `gaps` are code-made insufficient-data notes, kept as is.
+    `direction` is the user's path; only export and import verdicts must cite a fact."""
     report = VerificationReport()
     steps = _verify_steps(draft.steps, facts, report)
     if not steps:
         raise VerificationError("no step survived verification", report)
+    trade = direction in ("export", "import")
     plan = Plan(
         query=query,
+        direction=direction,
         title=_clean_title(draft.title, DEFAULT_TITLE, "plan title", facts, report),
         summary=keep_sentences(draft.summary, facts, "summary", report),
-        assessment=_verify_assessment(draft.assessment, facts, report),
+        assessment=_verify_assessment(draft.assessment, facts, report,
+                                      needs_fact=trade),
         steps=steps,
         frameworks=_verify_frameworks(draft.frameworks, facts, report),
         facts=dict(facts),
         insufficient_data=_verify_gaps(gaps, draft.insufficient_data, facts, report),
+        disclaimers=[DEFAULT_DISCLAIMER if trade else HOME_DISCLAIMER],
     )
     return plan, report
 
@@ -174,7 +185,7 @@ def keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
 
 
 def _verify_assessment(draft: DraftAssessment | None, facts: Mapping[str, Fact],
-                       report: VerificationReport) -> Assessment | None:
+                       report: VerificationReport, *, needs_fact: bool = True) -> Assessment | None:
     if draft is None:
         return None
 
@@ -188,7 +199,7 @@ def _verify_assessment(draft: DraftAssessment | None, facts: Mapping[str, Fact],
     if not headline and not reasons:
         report.add("assessment", "dropped: no headline or reason survived", draft.verdict, lost=True)
         return None
-    if draft.verdict != "unclear" and not any(extract_fact_ids(t) for t in [headline, *reasons]):
+    if needs_fact and draft.verdict != "unclear" and not any(extract_fact_ids(t) for t in [headline, *reasons]):
         report.add("assessment",
                    f"dropped: the verdict '{draft.verdict}' cites no fact; cite one in the headline or "
                    "a reason, or use 'unclear'", headline or reasons[0], lost=True)

@@ -92,11 +92,10 @@ class FakeGenerator:
         return outcome
 
 
-def pipeline(*outcomes, fetcher=None, reader=None, reference=None, default_home="IND"):
+def pipeline(*outcomes, fetcher=None, reader=None, reference=None):
     """A PlanPipeline wired to fakes. Returns (pipeline, fetcher, generator, reader)."""
     fetcher = fetcher or FakeFetcher()
     generator = FakeGenerator(*outcomes)
     reader = reader or FakeReader()
-    p = PlanPipeline(fetcher, generator, reader=reader, reference=reference or StaticReference(),
-                     default_home=default_home)
+    p = PlanPipeline(fetcher, generator, reader=reader, reference=reference or StaticReference())
     return p, fetcher, generator, reader

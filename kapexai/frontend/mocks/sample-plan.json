@@ -1,5 +1,6 @@
 {
   "query": "I want to export Alphonso mangoes from India to Dubai",
+  "direction": "export",
   "title": "Export Alphonso mangoes to the UAE",
   "summary": "The United Arab Emirates is the biggest buyer of this product from India, at {f4}. Total exports grew from {f2} to {f1}. Start with your exporter code and APEDA registration, since every later step needs them.",
   "assessment": {

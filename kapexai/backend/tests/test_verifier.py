@@ -334,3 +334,14 @@ def test_assessment_with_nothing_left_is_dropped():
     plan, report = run(draft(assessment=a))
     assert plan.assessment is None
     assert "no headline or reason survived" in report.lost[-1].reason
+
+
+@pytest.mark.parametrize("direction, kept", [("local", True), ("national", True), ("export", False),
+                                             ("import", False)])
+def test_only_trade_calls_must_cite_a_fact(direction, kept):
+    a = assessment(headline="Promising if you price it right: home-made papad sells well.",
+                   reasons=["Housing societies buy snacks in bulk."])
+    plan, _ = verify(draft(assessment=a, steps=[step("s1", "Get your food licence.")]), {}, query="papad",
+                     direction=direction)
+    assert (plan.assessment is not None) == kept and plan.direction == direction
+    assert ("customs" in plan.disclaimers[0]) == (direction in ("export", "import"))

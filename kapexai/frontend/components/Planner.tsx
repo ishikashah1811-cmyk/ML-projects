@@ -101,122 +101,216 @@ export function Planner() {
     setState({ status: "idle" });
   }
 
+  const showSample = () => setState({ status: "done", plan: SAMPLE_PLAN, sample: true, context: null });
+  // How it works and what a report holds: only until there is something of the user's to show.
+  const intro = state.status === "idle" || state.status === "reading" || state.status === "error";
+
   return (
-    <main className="page">
-      <header className="site-head">
-        <Logo />
-        <span className="brand">KapexAI</span>
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <a className="wordmark" href="/">
+            <Logo size={32} />
+            <span className="brand">KapexAI</span>
+            <span className="brand-sub">Export &amp; import advisory</span>
+          </a>
+          <nav className="topnav" aria-label="Site">
+            <a href="#how">How it works</a>
+            <button type="button" className="link" onClick={showSample}>
+              Sample report
+            </button>
+          </nav>
+        </div>
       </header>
 
-      <section className="hero">
-        <h1>
-          Turn a trade idea into a <span className="grad">step-by-step plan</span>
-        </h1>
-        <p className="lede">
-          Every number in your plan comes from a named source. Where we cannot find reliable data, we say so.
-        </p>
-      </section>
+      <main className="page">
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="eyebrow">Market-entry assessment</p>
+            <h1>Find out if your trade idea is worth pursuing</h1>
+            <p className="lede">
+              Tell us what you want to sell abroad or buy from abroad. You get an advisory report: an honest
+              assessment, the market in numbers and a step-by-step plan, with every figure traced to its source.
+            </p>
+            <ul className="assurances">
+              <li>Trade figures from UN Comtrade, the United Nations&rsquo; trade database</li>
+              <li>Every number in the report is footnoted to its source</li>
+              <li>What we could not verify is listed, never guessed</li>
+            </ul>
+          </div>
 
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          start();
-        }}
-      >
-        <label htmlFor="query" className="visually-hidden">
-          Describe your idea
-        </label>
-        <textarea
-          id="query"
-          ref={input}
-          rows={3}
-          maxLength={2000}
-          value={query}
-          placeholder="Describe your idea, e.g. I want to export Alphonso mangoes from India to Dubai"
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
-          }}
-        />
-        <div className="composer-bar">
-          <span className="hint">Ctrl + Enter to send</span>
-          <button type="submit" className="primary" disabled={busy}>
-            Make my plan <span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </form>
-
-      <div className="examples" aria-label="Examples">
-        <span className="muted">Try</span>
-        {EXAMPLES.map((example) => (
-          <button
-            key={example}
-            type="button"
-            className="chip"
-            onClick={() => {
-              setQuery(example);
-              input.current?.focus();
+          <form
+            className="brief"
+            onSubmit={(e) => {
+              e.preventDefault();
+              start();
             }}
           >
-            {example}
-          </button>
-        ))}
-      </div>
+            <h2 className="brief-title">Request your report</h2>
+            <p className="muted">Takes about a minute. No account needed.</p>
+            <label htmlFor="query">What do you want to sell or buy, and where?</label>
+            <textarea
+              id="query"
+              ref={input}
+              rows={4}
+              maxLength={2000}
+              value={query}
+              placeholder="e.g. I want to export Alphonso mangoes from India to Dubai"
+              aria-describedby="query-help"
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
+              }}
+            />
+            <p id="query-help" className="brief-help">
+              Name the product and, if you know them, your country and the market. We&rsquo;ll ask about
+              anything missing.
+            </p>
+            <button type="submit" className="primary" disabled={busy}>
+              Get my report
+            </button>
 
-      <p className="muted sample-link">
-        Just looking?{" "}
-        <button
-          type="button"
-          className="link"
-          onClick={() => setState({ status: "done", plan: SAMPLE_PLAN, sample: true, context: null })}
-        >
-          See a sample plan
-        </button>
-      </p>
+            <div aria-live="polite" ref={status} className="status">
+              {state.status === "reading" && <Waiting message="Reviewing your request…" onCancel={cancel} />}
+              {state.status === "planning" && (
+                <Waiting
+                  message="Gathering trade figures and preparing your report…"
+                  note="This can take a minute."
+                  onCancel={cancel}
+                />
+              )}
+              {state.status === "error" && (
+                <p role="alert" className="error">
+                  {state.message}
+                </p>
+              )}
+            </div>
 
-      <div aria-live="polite" ref={status} className="status">
-        {state.status === "reading" && <Waiting message="Reading your idea…" onCancel={cancel} />}
-        {state.status === "planning" && (
-          <Waiting
-            message="Fetching sourced trade data and writing your plan…"
-            note="This can take a minute."
-            onCancel={cancel}
-          />
-        )}
-        {state.status === "error" && (
-          <p role="alert" className="error">
-            {state.message}
+            <div className="examples">
+              <span className="muted">Examples</span>
+              <ul>
+                {EXAMPLES.map((example) => (
+                  <li key={example}>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        setQuery(example);
+                        input.current?.focus();
+                      }}
+                    >
+                      {example}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </form>
+        </section>
+
+        <div ref={results} className="results">
+          {state.status === "asking" && (
+            <Questions
+              key={state.round}
+              intake={state.intake}
+              answers={state.answers}
+              busy={busy}
+              onSubmit={answer}
+            />
+          )}
+
+          {state.status === "done" && (
+            <ErrorBoundary
+              key={planKey(state.plan)}
+              fallback={(error) => (
+                <p role="alert" className="error">
+                  We got your plan but could not show it ({error.message}). If you just updated KapexAI,
+                  restart the backend window, then make the plan again.
+                </p>
+              )}
+            >
+              <PlanView plan={state.plan} sample={state.sample} context={state.context} onReplan={replan} />
+            </ErrorBoundary>
+          )}
+        </div>
+
+        {intro && <Intro onSample={showSample} />}
+      </main>
+
+      <footer className="site-foot">
+        <div className="site-foot-inner">
+          <p>
+            <strong>KapexAI</strong> &middot; Export &amp; import advisory
           </p>
-        )}
-      </div>
+          <p>Trade figures: UN Comtrade. Guidance only, not legal, tax or financial advice.</p>
+        </div>
+      </footer>
+    </>
+  );
+}
 
-      <div ref={results} className="results">
-        {state.status === "asking" && (
-          <Questions
-            key={state.round}
-            intake={state.intake}
-            answers={state.answers}
-            busy={busy}
-            onSubmit={answer}
-          />
-        )}
+const STEPS: [string, string][] = [
+  [
+    "Describe your idea",
+    "A sentence or two: the product, and where you want to sell it or buy it from. If something is unclear, we ask.",
+  ],
+  [
+    "We check the official figures",
+    "We look up what your country trades in that product, and with which countries, in UN Comtrade.",
+  ],
+  [
+    "You get an advisory report",
+    "Our assessment, the key numbers, a step-by-step plan and the main risks. Save it as a PDF to share.",
+  ],
+];
 
-        {state.status === "done" && (
-          <ErrorBoundary
-            key={planKey(state.plan)}
-            fallback={(error) => (
-              <p role="alert" className="error">
-                We got your plan but could not show it ({error.message}). If you just updated KapexAI,
-                restart the backend window, then make the plan again.
-              </p>
-            )}
-          >
-            <PlanView plan={state.plan} sample={state.sample} context={state.context} onReplan={replan} />
-          </ErrorBoundary>
-        )}
-      </div>
-    </main>
+const CONTENTS: [string, string][] = [
+  ["Our assessment", "A clear verdict on the idea, with the reasons and the biggest risks"],
+  ["The market in numbers", "Trade value, growth and your market’s share, charted"],
+  ["Your action plan", "Steps in order, each with a first action and a finish line"],
+  ["Strategic analysis", "Frameworks such as SWOT, applied to your idea"],
+  ["What we could not verify", "The gaps to check yourself before you commit money"],
+  ["Sources", "Every figure with its source, period and retrieval date"],
+];
+
+function Intro({ onSample }: { onSample: () => void }) {
+  return (
+    <div className="intro">
+      <section id="how" className="intro-block" aria-labelledby="how-title">
+        <h2 id="how-title">How it works</h2>
+        <ol className="how-steps">
+          {STEPS.map(([title, text], i) => (
+            <li key={title}>
+              <span className="how-num" aria-hidden="true">
+                {i + 1}
+              </span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="intro-block" aria-labelledby="contents-title">
+        <h2 id="contents-title">What your report includes</h2>
+        <p className="muted">The same structure every time, so you can compare ideas side by side.</p>
+        <ol className="contents">
+          {CONTENTS.map(([title, text]) => (
+            <li key={title}>
+              <div>
+                <strong>{title}</strong>
+                <span>{text}</span>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="intro-cta">
+          <button type="button" className="link" onClick={onSample}>
+            See a sample report
+          </button>
+        </p>
+      </section>
+    </div>
   );
 }
 

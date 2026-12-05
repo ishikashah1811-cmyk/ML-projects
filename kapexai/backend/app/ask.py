@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 NO_ANSWER = (
     "I can't answer that from the sourced figures in this plan. Try asking it another way, "
-    "or check the items under \"We could not find reliable data for\"."
+    "or check the list of what we could not verify."
 )
 OFF_TOPIC = "I can only answer questions about this plan and your business or trade."
 

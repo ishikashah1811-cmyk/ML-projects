@@ -71,7 +71,7 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
     ...(market(plan) ? [{ id: "market", label: "Market" }] : []),
     { id: "steps", label: "Steps" },
     ...(plan.frameworks.length ? [{ id: "analysis", label: "Analysis" }] : []),
-    ...(context ? [{ id: "ask", label: "Ask" }] : []),
+    ...(context ? [{ id: "ask", label: "Questions" }] : []),
     ...(facts.length ? [{ id: "sources", label: "Sources" }] : []),
   ];
 

@@ -51,8 +51,8 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
 
   return (
     <section id="ask" className="section ask-box" aria-labelledby="ask-title">
-      <h3 id="ask-title">Ask about your plan</h3>
-      <p className="muted">Answers follow the same rule as the plan: every number comes from a source above.</p>
+      <h3 id="ask-title">Questions about this report</h3>
+      <p className="muted">Ask anything about the plan. Answers follow the same rule as the report: every number comes from a source listed below.</p>
 
       {exchanges.length > 0 && (
         <ol className="thread" aria-live="polite">
@@ -79,7 +79,7 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
       )}
 
       {exchanges.length === 0 && (
-        <div className="examples suggestions">
+        <div className="suggestions">
           {suggestedQuestions(plan).map((q) => (
             <button key={q} type="button" className="chip" onClick={() => ask(q)}>
               {q}
@@ -106,10 +106,8 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
           placeholder="e.g. Do I need a cold store at the port?"
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" className="send" aria-label="Ask" disabled={busy || text.trim().length < 3}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12h13M12 5l7 7-7 7" />
-          </svg>
+        <button type="submit" className="primary" disabled={busy || text.trim().length < 3}>
+          Ask
         </button>
       </form>
     </section>

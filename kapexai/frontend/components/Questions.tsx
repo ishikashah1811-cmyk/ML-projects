@@ -40,7 +40,7 @@ export function Questions({ intake, answers, busy, onSubmit }: Props) {
         ))}
         <div className="intake-actions">
           <button type="submit" className="primary" disabled={busy || missing.length > 0}>
-            {anyRequired ? "Continue" : "Make my plan"}
+            {anyRequired ? "Continue" : "Prepare my report"}
           </button>
           {missing.length > 0 && <p className="muted">Answer the questions marked required to continue.</p>}
         </div>

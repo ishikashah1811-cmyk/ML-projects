@@ -152,7 +152,7 @@ function ChangeForm({ understood: u, onSubmit, onCancel }: {
 
       <div className="intake-actions">
         <button type="submit" className="primary" disabled={!changed}>
-          Update my plan
+          Update the report
         </button>
         <button type="button" className="link" onClick={onCancel}>
           Cancel

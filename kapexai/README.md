@@ -139,7 +139,7 @@ npm run dev                              # http://localhost:3000
 npm test                                 # helper tests
 ```
 
-"See a sample plan" works with no backend. Plans from the form need the backend running on `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`; copy `.env.example` to `.env.local` to change it).
+"Sample report" (in the top bar, or "See a sample report" further down the page) works with no backend. Plans from the form need the backend running on `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`; copy `.env.example` to `.env.local` to change it).
 
 ### Settings
 
@@ -210,9 +210,11 @@ Both endpoints take `{"query": "...", "answers": {...}}`. `answers` is optional,
 
 ## Frontend
 
-The look is dark, with one palette: Medium Slate Blue `#6666ff`, Periwinkle `#b8baff`, Columbia Blue `#c9e8ff`, Rich Black `#0c0c16` and Celadon `#b9f0d7` (tokens at the top of `app/globals.css`). Sections sit on the page rather than in boxes; the steps are a timeline, and a sticky bar holds the section tabs and a progress ring. Animations are off when the system asks for reduced motion.
+The look is a light, printed advisory report rather than a chat app: an off-white page, serif headings (Georgia or the system serif, no web fonts) and sans-serif body text. The brand palette (Medium Slate Blue `#6666ff`, Periwinkle `#b8baff`, Columbia Blue `#c9e8ff`, Rich Black `#0c0c16`, Celadon `#b9f0d7`) shows as deeper shades for text and links, and as light tints behind them. Tokens are at the top of `app/globals.css`, and every text pair passes WCAG AA. The report sits on a white sheet with numbered sections. The steps are a timeline, and a sticky bar holds the section tabs and a progress ring. Animations are off when the system asks for reduced motion.
 
-"Make my plan" first sends the query to `POST /intake`:
+The landing page presents the service: a top bar (How it works, Sample report), a short pitch with what the report rests on, and a "Request your report" form. Below them are "How it works" and "What your report includes", which hide once there is a result to show.
+
+"Get my report" first sends the query to `POST /intake`:
 
 - Out of scope: the reason is shown, and nothing else happens.
 - Questions: a "A few details first" panel shows what was understood and asks them:
@@ -222,14 +224,14 @@ The look is dark, with one palette: Medium Slate Blue `#6666ff`, Periwinkle `#b8
 - Answers go back to `/intake`, which may ask a follow-up, for example after the product is described again.
 - Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
 
-- The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a light, paper report: every step open, sources as footnotes, and the page's buttons, tabs and chat left out.
+- The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a paper report: every step open, sources as footnotes, and the page around the report, its buttons, tabs and questions box left out.
 - **This plan is for** shows the direction, product, home country and market. **Change** edits them (the product in your own words, the countries from Comtrade's lists) and makes a new plan.
 - The **summary** comes first, then **Our assessment**: the verdict, its headline, "Why" and "Biggest risks".
 - **The market in numbers**: tiles for the total, the change from the previous year and the target market's share (computed from two sourced facts, both cited), and a bar chart of partner countries with the target highlighted. Hover or focus a bar for the exact figure; "Show as table" gives the same data as a table.
-- **Your action path**: a timeline. Click a step's circle to mark it done; the ring in the sticky bar, "Next up" and a "Start here" badge show what can start now. Ticks are saved in this browser only. Click a step's title (or "Open all") to see what to do first, when it is done and what you need.
+- **Your action plan**: a timeline. Click a step's circle to mark it done; the ring in the sticky bar, "Next up" and a "Start here" badge show what can start now. Ticks are saved in this browser only. Click a step's title (or "Open all") to see what to do first, when it is done and what you need.
 - Hovering a number shows its exact value, what it measures and its source.
 - Steps are grouped into stages by their dependencies. Steps in the same stage can run in parallel.
-- **Ask about your plan**: suggested questions, or your own. Answers link their numbers to the sources like the plan does.
+- **Questions about this report**: suggested questions, or your own, shown as Q and A. Answers link their numbers to the sources like the plan does.
 - Each `{fact_id}` placeholder becomes the fact's value, unit and period, shortened for reading ("27 million USD (2025)", the same as `Fact.display()`). Hovering shows the exact figure. It links to a numbered source list with the exact figure (`Fact.exact()`), the source name, URL and retrieval date.
 - Framework sections (SWOT and so on) render when the plan has them.
 - Insufficient data and disclaimers are always shown.

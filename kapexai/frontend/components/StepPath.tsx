@@ -43,7 +43,7 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
   return (
     <section id="steps" className="section" aria-labelledby="path-title">
       <div className="section-head">
-        <h3 id="path-title">Your action path</h3>
+        <h3 id="path-title">Your action plan</h3>
         <div className="section-tools">
           <button
             type="button"

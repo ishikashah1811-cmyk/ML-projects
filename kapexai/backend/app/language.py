@@ -17,7 +17,8 @@ WRITE_IN: dict[Language, str] = {
     "en": "Write in plain English.",
     "hi": (
         "Write every text field in simple, everyday Hindi in Devanagari script, the way people "
-        "talk in India, not formal or Sanskrit-heavy Hindi. Use the English word where people "
+        "talk in India, not formal or Sanskrit-heavy Hindi. Address the reader politely as आप, "
+        "never तुम or तू: for example, 'आप FSSAI रजिस्ट्रेशन कराएँ।' Use the English word where people "
         "use it (business, online, GST, FSSAI, WhatsApp), written in Devanagari or in Latin "
         "letters. Keep each {fact_id} placeholder exactly as it is, in Latin letters. Never "
         "write a number in any script: no Devanagari digits, and no amount words such as "

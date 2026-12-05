@@ -2,7 +2,7 @@
 export function Logo({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="logo">
-      <rect width="64" height="64" rx="12" fill="#3a3ab8" />
+      <rect width="64" height="64" rx="12" fill="#6666ff" />
       <path
         d="M32 12l16 6v12c0 10-7 17-16 21-9-4-16-11-16-21V18z"
         fill="none"

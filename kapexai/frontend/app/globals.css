@@ -1,44 +1,48 @@
 /*
- * KapexAI theme: a light, printed-report look. Brand palette: Medium Slate Blue #6666ff,
- * Periwinkle #b8baff, Columbia Blue #c9e8ff, Rich Black #0c0c16, Celadon #b9f0d7. The light
- * brand colours are used only as tints behind dark text; text and links use deeper shades of the
- * same hues. Every text pair is checked for WCAG AA contrast on white and on the paper colour.
+ * KapexAI theme: dark, from the brand palette: Rich Black #0c0c16 for the page, with Periwinkle
+ * #b8baff, Columbia Blue #c9e8ff and Celadon #b9f0d7 for links, notes and good news, and Medium
+ * Slate Blue #6666ff for the logo. Every text pair is checked for WCAG AA contrast on each of the
+ * four dark surfaces. The printed report (Save as PDF) uses the light palette at the end of this file.
  */
 :root {
-  --paper: #f6f6f2;
-  --surface: #ffffff;
-  --raise: #f3f3f8;
-  --pop: #ffffff;
-  --line: #e4e4ec;
-  --line-strong: #c8c9d8;
-  --text: #1b1c30;
-  --heading: #0c0c16;
-  --body: #2f3147;
-  --muted: #5b5e78;
-  --accent: #3a3ab8;
-  --accent-strong: #2e2ea3;
+  --paper: #0c0c16;
+  --surface: #14141f;
+  --raise: #1b1b2a;
+  --pop: #232336;
+  --line: #2b2c42;
+  --line-strong: #46475f;
+  --text: #e4e4f0;
+  --heading: #f6f6fc;
+  --body: #c9cadc;
+  --muted: #9c9eb8;
+  --accent: #b8baff;
+  --accent-strong: #d4d5ff;
+  --on-accent: #0c0c16;
   --slate: #6666ff;
-  --tint: #eeeefc;
-  --tint-strong: #e0e0fa;
-  --info: #1d4e8f;
-  --info-tint: #e5f0fb;
-  --good: #15653f;
-  --good-tint: #e4f5ec;
-  --danger: #a3213a;
-  --danger-tint: #fbe8eb;
-  --neutral: #4c4f6b;
-  --neutral-tint: #ecedf3;
+  --tint: #20213d;
+  --tint-strong: #2b2c55;
+  --info: #c9e8ff;
+  --info-tint: #13263a;
+  --good: #b9f0d7;
+  --good-tint: #10291e;
+  --on-good: #0c0c16;
+  --danger: #ffb4c1;
+  --danger-tint: #33141c;
+  --neutral: #c3c5da;
+  --neutral-tint: #22233a;
   /* Chart: your market vs the rest. Every bar also has its value printed, and there is a table view. */
-  --bar-focus: #4343cc;
-  --bar-other: #a9acc2;
-  --shadow: 0 1px 2px rgb(12 12 22 / 0.04), 0 10px 30px -16px rgb(12 12 22 / 0.16);
+  --bar-focus: #9496ff;
+  --bar-other: #62657f;
+  --nav-bg: rgb(20 20 31 / 0.96);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -16px rgb(0 0 0 / 0.6);
+  --pop-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.7);
   /* The Devanagari faces come after the Latin ones, so Hindi text uses them and English text does not. */
   --serif: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, ui-serif, "Times New Roman",
     "Noto Serif Devanagari", "Kohinoor Devanagari", "Nirmala UI", Mangal, serif;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", Mangal, sans-serif;
   --sheet-pad: 56px;
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 * {
@@ -197,7 +201,7 @@ button {
 
 .lang-switch button.is-on {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .lang-switch button:focus-visible {
@@ -393,7 +397,7 @@ button {
   border-radius: 8px;
   padding: 11px 20px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
   transition: background 0.15s;
 }
@@ -884,7 +888,7 @@ button {
   gap: 12px;
   margin: 36px calc(-1 * var(--sheet-pad)) 0;
   padding: 8px var(--sheet-pad);
-  background: rgb(255 255 255 / 0.96);
+  background: var(--nav-bg);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(6px);
@@ -1034,7 +1038,7 @@ button {
   border: 1px solid var(--line);
   border-left: 4px solid var(--neutral);
   border-radius: 0 8px 8px 0;
-  background: #fbfbfd;
+  background: var(--raise);
 }
 
 .verdict-card:has(.verdict-promising) {
@@ -1209,7 +1213,7 @@ button {
   border-radius: 8px;
   border: 1px solid var(--line-strong);
   background: var(--pop);
-  box-shadow: 0 12px 32px -12px rgb(12 12 22 / 0.3);
+  box-shadow: var(--pop-shadow);
   color: var(--body);
   font-family: var(--sans);
   font-size: 0.82rem;
@@ -1446,7 +1450,7 @@ button {
   border-radius: 8px;
   border: 1px solid var(--line-strong);
   background: var(--pop);
-  box-shadow: 0 12px 32px -12px rgb(12 12 22 / 0.3);
+  box-shadow: var(--pop-shadow);
   font-size: 0.82rem;
   white-space: nowrap;
 }
@@ -1612,7 +1616,7 @@ button {
 .step.is-done .node {
   border-color: var(--good);
   background: var(--good);
-  color: #fff;
+  color: var(--on-good);
 }
 
 .step-body {
@@ -1996,7 +2000,7 @@ button {
 
 .segmented label.is-on {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .segmented label:has(input:focus-visible) {
@@ -2092,11 +2096,38 @@ button {
 
 @media print {
   :root {
+    /* The light report palette: the PDF prints dark text on white. */
     --paper: #fff;
+    --surface: #ffffff;
     --raise: #fff;
+    --pop: #ffffff;
+    --line: #e4e4ec;
+    --line-strong: #c8c9d8;
+    --text: #1b1c30;
+    --heading: #0c0c16;
+    --body: #2f3147;
+    --muted: #5b5e78;
+    --accent: #3a3ab8;
+    --accent-strong: #2e2ea3;
+    --on-accent: #fff;
     --tint: transparent;
+    --tint-strong: #e0e0fa;
+    --info: #1d4e8f;
+    --info-tint: #e5f0fb;
+    --good: #15653f;
+    --good-tint: #e4f5ec;
+    --on-good: #fff;
+    --danger: #a3213a;
+    --danger-tint: #fbe8eb;
+    --neutral: #4c4f6b;
+    --neutral-tint: #ecedf3;
+    --bar-focus: #4343cc;
+    --bar-other: #8e91aa;
+    --nav-bg: #fff;
     --sheet-pad: 0px;
     --shadow: none;
+    --pop-shadow: none;
+    color-scheme: light;
   }
 
   * {

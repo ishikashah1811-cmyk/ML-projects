@@ -11,6 +11,7 @@ from app.draft import ActionPathDraft, PlanDraft
 from app.llm import DEFAULT_MODEL, LLM, ClaudeLLM
 from app.planner import Intent
 from app.schemas import Fact
+from app.trends import changes
 
 DEFAULT_EFFORT = "medium"
 
@@ -39,8 +40,11 @@ a margin or a benchmark for something else.
 - In the steps, use each fact at most once, in the step where it matters most. The \
 summary and the assessment may cite the most important facts again. Start with the facts \
 that answer the user's question: the figure for their target market, how it compares \
-with the biggest partner countries, and how the total changed between the years given \
-("rose from {f2} to {f1}").
+with the biggest partner countries, and how the total changed between the years given.
+- Which way a figure moved is worked out for you under <changes>. Use that direction: \
+"fell from {f2} to {f1}" when it says fell, "rose from {f2} to {f1}" when it says rose. \
+A sentence that says rose, grew or growth about figures that fell (or the other way round) \
+is deleted. A fall is worth saying plainly; it is part of an honest call.
 - The figures cover the whole product code named in each label, which can be broader \
 than the user's product (a variety, a grade or a brand). When it is broader, say so \
 once, in words, where the figures are first used.
@@ -105,6 +109,19 @@ def describe_intent(intent: Intent) -> str:
     return "\n".join(lines)
 
 
+WORDS = {"up": "rose", "down": "fell", "same": "stayed the same"}
+
+
+def describe_changes(facts: Mapping[str, Fact]) -> str:
+    """How each series moved between periods, so the words around the numbers match them."""
+    lines = []
+    for c in changes(facts):
+        size = f" by {abs(c.fraction):.1%}" if c.fraction is not None and c.direction != "same" else ""
+        lines.append(f"- {{{c.first.id}}} ({c.first.data_period}) to {{{c.last.id}}} "
+                     f"({c.last.data_period}): {WORDS[c.direction]}{size}. {c.last.label}")
+    return "\n".join(lines)
+
+
 def build_prompt(intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
                  feedback: str | None = None) -> str:
     if facts:
@@ -119,6 +136,8 @@ def build_prompt(intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
         f"<understood_as>\n{describe_intent(intent)}\n</understood_as>",
         f"<facts>\n{fact_lines}\n</facts>",
     ]
+    if moves := describe_changes(facts):
+        parts.append(f"<changes>\n{moves}\n</changes>")
     if gaps:
         parts.append("<known_gaps>\n" + "\n".join(f"- {g}" for g in gaps) + "\n</known_gaps>")
     if feedback:

@@ -14,6 +14,8 @@ records why in a `VerificationReport`:
 - The assessment's headline, reasons and risks are checked the same way. A call other than
   'unclear' must cite a fact in its headline or a reason after that check; otherwise the
   whole assessment is dropped, since a verdict that rests on no sourced data cannot stand.
+- A sentence whose words say the figures rose when the cited facts fell, or the other way
+  round ("rose from {f2} to {f1}" when f1 is lower), is dropped. See app/trends.py.
 - "Needs" items (documents, agencies) may not carry data or placeholders; a bad one is dropped.
 - Titles and headings may not carry data. A bad step, framework or plan title falls back
   to a neutral one; a bad group heading drops the group.
@@ -37,6 +39,7 @@ from app.schemas import (
     Step,
     extract_fact_ids,
 )
+from app.trends import contradiction
 
 UNSOURCED_NUMBER_RE = re.compile(
     r"\d|%|\b(?:per\s?cent|percent|thousands?|millions?|billions?|trillions?|lakhs?|crores?)\b",
@@ -113,6 +116,8 @@ def problems(text: str, facts: Mapping[str, Fact], *, placeholders_allowed: bool
         reasons.append(f"number not backed by a fact ('{m.group(0)}')")
     if "{" in bare or "}" in bare:
         reasons.append("malformed placeholder")
+    if not reasons and ids and (wrong := contradiction(bare, ids, facts)):
+        reasons.append(wrong)
     return reasons
 
 

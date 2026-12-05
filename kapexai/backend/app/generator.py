@@ -42,7 +42,8 @@ How numbers work here:
 sourced value, unit and period, so write sentences where that reads naturally: \
 "Exports to the UAE were {f3}."
 - Never write a digit, a percentage, an amount or a count in words like "million" or \
-"lakh" yourself, not even in names or codes (write "business-to-business", not "B2B"). \
+"lakh" yourself, not even in names or codes (write "the ISO food safety standard", not its \
+number). B2B, B2C and D2C are fine. \
 A sentence that does is deleted before the user sees it.
 - Do not invent fact ids. If a fact you would need is missing, say so in \
 insufficient_data instead of guessing.

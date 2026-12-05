@@ -22,7 +22,10 @@ import httpx
 log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://comtradeapi.un.org/files/v1/app/reference"
-FILES = {"products": "HS.json", "reporters": "Reporters.json", "partners": "partnerAreas.json"}
+# Products are HS 2022 (H6) codes: countries report the years we fetch in that edition. Comtrade's
+# combined HS.json also lists codes from older editions, such as 080130 for cashew nuts (split in
+# 2007), which return no figures for those years.
+FILES = {"products": "H6.json", "reporters": "Reporters.json", "partners": "partnerAreas.json"}
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache"
 DEFAULT_TTL_HOURS = 168
 # Comtrade partner codes that are not countries: World, Bunkers, Free Zones, Special

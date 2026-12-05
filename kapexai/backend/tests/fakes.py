@@ -22,7 +22,7 @@ def _load(name: str) -> object:
 
 
 REFERENCE = ReferenceData(
-    parse_products(_load("HS.json")),
+    parse_products(_load("H6.json")),
     parse_countries(_load("Reporters.json"), "reporter"),
     parse_countries(_load("partnerAreas.json"), "partner"),
 )

@@ -36,7 +36,8 @@ How numbers work here:
 - Facts are listed with ids such as f1. To use one, write its placeholder, for example {f1}; \
 code puts in the sourced value. Say what the number measures.
 - Never write a digit, a percentage, an amount or a count in words like "million" or "lakh" \
-yourself, not even in names or codes. A sentence that does is deleted before the user sees it.
+yourself, not even in names or codes (B2B, B2C and D2C are fine). A sentence that does is \
+deleted before the user sees it.
 - If the question needs a number you do not have, such as a price, a duty rate or a freight \
 cost, say it is not in the sourced data and where the user can find it. Do not guess it.
 

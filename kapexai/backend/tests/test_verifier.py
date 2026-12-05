@@ -44,6 +44,7 @@ def reasons(report):
 
 @pytest.mark.parametrize("text", [
     "Exports were {f1}.", "Start with a small trial shipment.", "Get three quotes from forwarders.",
+    "Aim for B2B buyers.", "Sell D2C on Instagram (b2c too).", "B2B पोर्टल पर खरीदार खोजें।",
 ])
 def test_clean_text_has_no_problems(text):
     assert problems(text, FACTS) == []
@@ -51,8 +52,8 @@ def test_clean_text_has_no_problems(text):
 
 @pytest.mark.parametrize("text", [
     "Exports were 50 million dollars.", "Margins are around 20%.", "Duty is five percent.",
-    "The market is worth two billion.", "Budget a few lakh rupees.", "Aim for B2B buyers.",
-    "Costs run in the crores.",
+    "The market is worth two billion.", "Budget a few lakh rupees.", "Costs run in the crores.",
+    "Reach 2B buyers.", "Use B2B2C partners.", "Aim for B2B buyers in 5 cities.", "Sell on 4G-ready apps.",
 ])
 def test_typed_numbers_are_caught(text):
     assert any("number not backed" in r for r in problems(text, FACTS))

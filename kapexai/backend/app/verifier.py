@@ -6,7 +6,8 @@ records why in a `VerificationReport`:
 - A sentence or claim that names an unknown fact, or types a number itself, is dropped.
   Typing a number means a digit, '%', or a magnitude word (million, lakh, ...) outside a
   {fact_id} placeholder. Small numbers in words ("get three quotes") are allowed, since
-  they are usually instructions, not data; the prompt forbids stating data that way.
+  they are usually instructions, not data; the prompt forbids stating data that way. The
+  business-model names B2B, B2C, D2C and C2C are not counted either.
 - A step whose description loses every sentence is dropped. Steps that depended on it
   inherit its dependencies, so the order still holds. A step's first action and "done
   when" are checked the same way, but may end up empty without dropping the step.
@@ -54,6 +55,9 @@ UNSOURCED_NUMBER_RE = re.compile(
     r"|ह(?:ज\u093c?|\u095b)ार|लाख|करो(?:ड\u093c?|\u095c)|प्रतिशत|(?:फ\u093c?|\u095e)ीसदी",
     re.IGNORECASE,
 )
+# Business-model names with a digit in them. They never state a quantity, and Indian sellers
+# use them all the time, so they are not counted as typed numbers.
+BUSINESS_MODEL_RE = re.compile(r"(?<![\w-])(?:B2B|B2C|D2C|C2C)(?![\w-])", re.IGNORECASE)
 SENTENCE_END_RE = re.compile(r"(?<=[.!?।])\s+")
 
 DEFAULT_TITLE = "Your action plan"
@@ -122,7 +126,7 @@ def problems(text: str, facts: Mapping[str, Fact], *, placeholders_allowed: bool
     elif unknown := [i for i in ids if i not in facts]:
         reasons.append(f"unknown fact {', '.join(unknown)}")
     bare = PLACEHOLDER_RE.sub(" ", text)
-    if m := UNSOURCED_NUMBER_RE.search(bare):
+    if m := UNSOURCED_NUMBER_RE.search(BUSINESS_MODEL_RE.sub(" ", bare)):
         reasons.append(f"number not backed by a fact ('{m.group(0)}')")
     if "{" in bare or "}" in bare:
         reasons.append("malformed placeholder")

@@ -180,15 +180,15 @@ def test_no_cache_and_comtrade_down_is_an_error(tmp_path):
 
 def test_bad_download_is_not_cached(tmp_path):
     with pytest.raises(ReferenceUnavailable):
-        store(tmp_path, serving({**FIXTURE_FILES, "HS.json": '{"oops": 1}'})).get()
-    assert not (tmp_path / "HS.json").exists()
+        store(tmp_path, serving({**FIXTURE_FILES, "H6.json": '{"oops": 1}'})).get()
+    assert not (tmp_path / "H6.json").exists()
 
 
 def test_unreadable_cache_is_downloaded_again(tmp_path):
     for name in FILES.values():
         (tmp_path / name).write_text("not json")
     assert store(tmp_path, serving()).get().product("080450")
-    assert json.loads((tmp_path / "HS.json").read_text())["results"]
+    assert json.loads((tmp_path / "H6.json").read_text())["results"]
 
 
 def test_settings_come_from_the_environment(tmp_path, monkeypatch):

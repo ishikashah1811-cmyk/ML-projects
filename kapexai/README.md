@@ -82,14 +82,16 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - the top 5 partner countries, and the user's target market if it is not among them
 
    Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap. Each fact is tagged (measure, partner, whether it is the target market) so the website can chart it.
-4. **Generator** (`app/generator.py`) sends the LLM the path, the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a short summary, an assessment, and five to eight steps. The assessment is the adviser's call: a verdict (promising, promising if a condition is met, hard, or not enough data to judge), a one-sentence headline, two or three reasons and the biggest risks. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
+4. **Generator** (`app/generator.py`) sends the LLM the path, the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a take, a short summary, an assessment, and five to eight steps. The take is the adviser's view in plain words, with two or three reasons, and holds no numbers: the website says it before any figures. The assessment is the adviser's call: a verdict (promising, promising if a condition is met, hard, or not enough data to judge), a one-sentence headline, two or three reasons and the biggest risks. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
    - write plainly to "you", without filler words, and describe an agency rather than name one it is not sure exists
    - say what each number measures, and use each fact at most once
    - start with the facts that answer the question: the target market, the biggest buyers, the change between years
    - say when the product code is broader than the user's product
    - fit the path: for a local business, making the product, the registrations it needs, a price from its own costs, packaging and first customers, and nothing about customs or ports
+   - fit the user: a first-timer gets the basics explained, someone who has done it before does not; an idea starts from checking demand, a running business from what it already has
+   - write each step's description so it reads well without its figures, since the website walks through the steps before it shows any numbers
 5. **Verifier** (`app/verifier.py`) turns the draft into a `Plan`:
-   - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder. The summary, first actions and "done when" lines are checked the same way, and a "needs" item with data in it is dropped.
+   - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder. The summary, first actions and "done when" lines are checked the same way, and a "needs" item with data in it is dropped. The take and its reasons may hold no numbers at all, not even placeholders: a sentence or reason that does is dropped.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
    - The assessment's headline, reasons and risks are checked sentence by sentence. For export and import, a verdict other than "not enough data to judge" must still cite a fact in its headline or a reason after that check; otherwise the whole assessment is dropped (and the pipeline asks again), because a trade call that rests on no sourced data cannot stand. Local and national plans have no figures, so their call rests on the adviser's judgement, and the website says so.
    - The disclaimer fits the path: customs and duties are mentioned only for export and import.
@@ -126,9 +128,9 @@ backend/
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
-  components/        Planner (form + flow), Questions, PlanView, MarketChart, StepPath, ChangePlan,
-                     AskBox, FactText, Logo
-  lib/               types.ts (mirrors the backend), plan.ts and intake.ts (pure helpers), api.ts
+  components/        Planner (landing form + the conversation), Conversation (its stages), PlanView,
+                     MarketChart, StepPath, ChangePlan, AskBox, FactText, Logo
+  lib/               types.ts (mirrors the backend), plan.ts, intake.ts and stages.ts (pure helpers), api.ts
   mocks/             sample-plan.json (made-up numbers, labelled as such)
   tests/             node --test
 ```
@@ -203,6 +205,8 @@ Both endpoints take `{"query": "...", "answers": {...}, "language": "en"}`. `lan
 | `market` | a country key from the options (ISO alpha-3, such as `ARE`), or `not_sure` |
 | `direction` | `local`, `national`, `export` or `import` |
 | `city` | the user's city or town, for a local business |
+| `experience` | `new` or `experienced`: whether the user has run a business like this before (asked by the website) |
+| `stage` | `idea` or `selling`: whether it is an idea or the user already makes or sells the product (asked by the website) |
 
 **`POST /intake`** fetches no trade data and writes no plan. It returns:
 - `status`: `ready`, `needs_input` or `out_of_scope`
@@ -233,19 +237,29 @@ Both endpoints take `{"query": "...", "answers": {...}, "language": "en"}`. `lan
 
 ## Frontend
 
-The look is a dark advisory report rather than a chat app: a Rich Black `#0c0c16` page, serif headings (Georgia or the system serif, no web fonts) and sans-serif body text. The light brand colours (Periwinkle `#b8baff`, Columbia Blue `#c9e8ff`, Celadon `#b9f0d7`) are used for links, notes and good news, and Medium Slate Blue `#6666ff` for the logo. Tokens are at the top of `app/globals.css`, and every text pair passes WCAG AA on each dark surface. The printed report keeps a light palette, set at the end of the same file. The report sits on a dark sheet with numbered sections. The steps are a timeline, and a sticky bar holds the section tabs and a progress ring. Animations are off when the system asks for reduced motion.
+The look is dark and quiet: a Rich Black `#0c0c16` page, serif headings (Georgia or the system serif, no web fonts) and sans-serif body text. The light brand colours (Periwinkle `#b8baff`, Columbia Blue `#c9e8ff`, Celadon `#b9f0d7`) are used for links, notes and good news, and Medium Slate Blue `#6666ff` for the logo. Tokens are at the top of `app/globals.css`, and every text pair passes WCAG AA on each dark surface. The printed report keeps a light palette, set at the end of the same file. The report sits on a dark sheet with numbered sections. The steps are a timeline, and a sticky bar holds the section tabs and a progress ring. Animations are off when the system asks for reduced motion.
 
-The landing page presents the service: a top bar (How it works, Sample report, and an English | हिंदी switch remembered in the browser), a short pitch with what the report rests on, and a "Request your report" form. Below them are "How it works" and "What your report includes", which hide once there is a result to show.
+The landing page presents the service: a top bar (How it works, Sample report, and an English | हिंदी switch remembered in the browser), a short pitch with what the report rests on, and a "Request your report" form. Below them are "How it works" and "What your report includes". Once the user starts, the page becomes a conversation instead.
 
-"Get my report" first sends the query to `POST /intake`:
+The website talks to the user in stages, so nobody meets a page of numbers first. A bar across the top shows five stages: **Your idea**, **About you**, **Our take**, **Your steps** and **The numbers** ("What's next" for a plan with no figures). Each stage starts with one line from KapexAI, which gets the focus so keyboard and screen reader users start there.
 
-- Out of scope: the reason is shown, and nothing else happens.
-- Questions: a "A few details first" panel shows what was understood and asks them:
-  - radio buttons for where the user sells, and for product choices from the official list
-  - dropdowns for countries
-  - a text box when the product has to be described again, with "Skip this and plan without trade figures" for a service or anything that does not match
-- Answers go back to `/intake`, which may ask a follow-up, for example after the product is described again.
-- Once nothing is left to ask, the answers are sent with `POST /plan`, and the Plan is rendered:
+1. **Your idea.** The landing form sends the query to `POST /intake`. Out of scope: the reason is shown, and nothing else happens.
+2. **About you.** The questions come one at a time:
+   - `/intake`'s questions first. Where the user sells, and product choices from the official list, are buttons that answer at once. Countries are a dropdown, and a product described again is a text box, both with Continue. The text box also offers "Skip this and plan without trade figures" for a service or anything that does not match.
+   - After each round the answers go back to `/intake`, which may ask a follow-up, for example after the product is described again. A "So far" line says what is understood.
+   - Then two questions of the website's own: have you done this before (in the words of the path: "Have you exported anything before?"), and is it an idea or do you already make or sell it. They go to `POST /plan` as `experience` and `stage`.
+3. **Our take.** The verdict as a badge ("Yes, this can work", "It can work, if…", "This will be hard", "Hard to say yet") and the take in plain words. "Why do you think so?" shows the reasons. No numbers.
+4. **Your steps.** One step at a time, after everything it depends on: what to do and why, what to do first, when it is done, and what it needs. Sentences with figures are left out here. "See all the steps at once" opens the full report.
+5. **The numbers.** At most three, each with a plain sentence (`lib/stages.ts`):
+   - the target market, or the biggest buyer or supplier, with its share in words ("about 1 in every 3 dollars of what India earns selling it abroad")
+   - whether the market is growing, shrinking or steady, from the total of two years
+   - the next two big markets, in case the first one is slow
+
+   Then the source and product code, **See the full report**, **Start again** and the questions box. A local or national plan ends here without numbers, and says why.
+
+**The full report** stays one click away, with "Back to the conversation" above it. **Change** in the report makes a new plan; the answers about the user are kept, so it goes straight to planning. "Sample report" opens the sample at Our take.
+
+In the full report:
 
 - The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date, the path and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a paper report: every step open, sources as footnotes, and the page around the report, its buttons, tabs and questions box left out.
 - If the language is switched after a report is made, the report stays as it was written and offers to make it again in the new language.

@@ -1,7 +1,7 @@
 // The website's own words, in English and Hindi. The plan's text comes from the backend, written
 // in the language the user chose; product and country names come from UN Comtrade, in English.
 
-import type { Path, StepKind, Verdict } from "./types";
+import type { Experience, Path, Stage, StepKind, Verdict } from "./types";
 
 export type Lang = "en" | "hi";
 
@@ -87,23 +87,13 @@ const en = {
   seeSample: "See a sample report",
 
   // questions
-  detailsFirst: "A few details first",
-  required: "required",
-  optional: "optional",
   continue: "Continue",
-  prepare: "Prepare my report",
-  answerRequired: "Answer the questions marked required to continue.",
   choose: "Choose…",
   skipProduct: "Skip this and plan without trade figures (for example, if you sell a service)",
   pathLabel: "Path",
   whatYouSell: "What you sell",
-  notSaidYet: "Not said yet",
-  where: "Where",
-  productCode: "Product code",
-  notMatched: "Not matched yet",
   sellingTo: "Selling to",
   buyingFrom: "Buying from",
-  notChosen: "Not chosen",
   paths: {
     local: "In your city or town",
     national: "Across India",
@@ -252,6 +242,82 @@ const en = {
   // errors from the API client
   unreachable: (base: string) => `Could not reach the KapexAI server at ${base}. Is the backend running?`,
   serverError: (status: number) => `Something went wrong on the server (error ${status}). Please try again.`,
+
+  // the conversation: one stage at a time, the numbers last
+  stagesLabel: "Where you are",
+  stageNames: ["Your idea", "About you", "Our take", "Your steps", "The numbers"],
+  stageEnd: "What’s next",
+  sayAsk: "Got it. A few quick questions so the plan fits you.",
+  sayAskMore: "Next question.",
+  sayReading: "One moment…",
+  sayPlanning: "Thanks. I’m working out your plan now.",
+  sayTake: "Here’s my honest take.",
+  sayFirstStep: "Let’s go one step at a time. Here’s the first.",
+  sayNextStep: "Next step.",
+  sayLastStep: "Last step.",
+  sayNumbers: "Now the numbers. Just the ones that matter.",
+  sayNoFigures:
+    "That’s your plan. There are no official figures for a business like yours, so it rests on experience, " +
+    "not market data.",
+  sayFiguresMissing: "That’s your plan. We could not get trade figures for it this time, so there are no numbers to show.",
+  soFar: "So far:",
+  profile: {
+    experience: {
+      local: "Have you run a business like this before?",
+      national: "Have you run a business like this before?",
+      export: "Have you exported anything before?",
+      import: "Have you imported anything before?",
+    } satisfies Record<Path, string>,
+    experienceOptions: { new: "No, this is my first time", experienced: "Yes, I have" } satisfies Record<Experience, string>,
+    stage: "Where are you today?",
+    stageOptions: { idea: "It’s just an idea so far", selling: "I already make or sell this" } satisfies Record<Stage, string>,
+  },
+  takeBadges: {
+    promising: "Yes, this can work",
+    promising_if: "It can work, if…",
+    hard: "This will be hard",
+    unclear: "Hard to say yet",
+  } satisfies Record<Verdict, string>,
+  whatFirst: "What do I do first?",
+  whyThink: "Why do you think so?",
+  hideWhy: "Hide the reasons",
+  numbersLater: "You’ll see the numbers at the end.",
+  stepOf: (n: string, total: string) => `Step ${n} of ${total}`,
+  nextStep: "Got it, next step",
+  showNumbers: "Show me the numbers",
+  finish: "Finish",
+  back: "Back",
+  allSteps: "See all the steps at once",
+  fullReport: "See the full report",
+  fullReportNote: "Every figure with its source, all the steps, and Save as PDF.",
+  backToTalk: "Back to the conversation",
+  startAgain: "Start again",
+  tryAgain: "Try again",
+  num: {
+    yourMarket: (partner: string, exports: boolean) => (exports ? `Your market: ${partner}` : `Your supplier: ${partner}`),
+    biggest: (partner: string, exports: boolean) =>
+      exports ? `The biggest buyer: ${partner}` : `The biggest supplier: ${partner}`,
+    marketPlain: (partner: string, exports: boolean, period: string) =>
+      exports ? `What ${partner} paid for this product from India in ${period}.` : `What India paid ${partner} for this product in ${period}.`,
+    share: (portion: string, exports: boolean) =>
+      exports ? `That is ${portion} of what India earns selling it abroad.` : `That is ${portion} of what India spends buying it abroad.`,
+    oneIn: (n: string) => `about 1 in every ${n} dollars`,
+    overHalf: "more than half",
+    growing: "The market is growing",
+    shrinking: "The market is shrinking",
+    steady: "The market is steady",
+    trendPlain: (from: string, exports: boolean, to: string) =>
+      `India’s ${exports ? "exports" : "imports"} of this product, all countries, ${from} to ${to}.`,
+    whole: "The whole market",
+    wholePlain: (period: string, exports: boolean) =>
+      `India’s ${exports ? "exports" : "imports"} of this product, all countries, in ${period}.`,
+    others: (exports: boolean): string => (exports ? "Other big buyers" : "Other big suppliers"),
+    othersPlain: (list: string, exports: boolean) =>
+      exports
+        ? `${list} buy a lot of it too. If one market is slow, you can sell in another.`
+        : `${list} sell a lot of it too. If one supplier lets you down, you can buy from another.`,
+    source: (source: string, product: string) => `Source: ${source}, HS ${product}, which can be broader than your product.`,
+  },
 };
 
 export type Strings = typeof en;
@@ -330,23 +396,13 @@ const hi: Strings = {
   ],
   seeSample: "नमूना रिपोर्ट देखें",
 
-  detailsFirst: "पहले कुछ जानकारी",
-  required: "ज़रूरी",
-  optional: "वैकल्पिक",
   continue: "आगे बढ़ें",
-  prepare: "मेरी रिपोर्ट बनाइए",
-  answerRequired: "आगे बढ़ने के लिए ज़रूरी सवालों के जवाब दें।",
   choose: "चुनें…",
   skipProduct: "इसे छोड़ें और व्यापार के आँकड़ों के बिना योजना बनाएँ (जैसे, अगर आप कोई सेवा देते हैं)",
   pathLabel: "रास्ता",
   whatYouSell: "आप क्या बेचते हैं",
-  notSaidYet: "अभी नहीं बताया",
-  where: "कहाँ",
-  productCode: "उत्पाद कोड",
-  notMatched: "अभी मेल नहीं हुआ",
   sellingTo: "किस देश को बेचना है",
   buyingFrom: "किस देश से खरीदना है",
-  notChosen: "नहीं चुना",
   paths: {
     local: "अपने शहर या कस्बे में",
     national: "पूरे भारत में",
@@ -488,6 +544,87 @@ const hi: Strings = {
 
   unreachable: (base: string) => `${base} पर KapexAI सर्वर से संपर्क नहीं हो पाया। क्या बैकएंड चल रहा है?`,
   serverError: (status: number) => `सर्वर पर कुछ गड़बड़ हुई (एरर ${status})। कृपया फिर कोशिश करें।`,
+
+  stagesLabel: "आप कहाँ हैं",
+  stageNames: ["आपका आइडिया", "आपके बारे में", "हमारी राय", "आपके कदम", "आँकड़े"],
+  stageEnd: "आगे क्या",
+  sayAsk: "ठीक है। कुछ छोटे सवाल, ताकि योजना आपके हिसाब से बने।",
+  sayAskMore: "अगला सवाल।",
+  sayReading: "एक पल…",
+  sayPlanning: "धन्यवाद। मैं अभी आपकी योजना बना रहा हूँ।",
+  sayTake: "मेरी सीधी राय यह है।",
+  sayFirstStep: "चलिए एक-एक कदम चलते हैं। यह रहा पहला।",
+  sayNextStep: "अगला कदम।",
+  sayLastStep: "आखिरी कदम।",
+  sayNumbers: "अब आँकड़े। सिर्फ़ वही जो मायने रखते हैं।",
+  sayNoFigures:
+    "यह रही आपकी योजना। आपके जैसे कारोबार के सरकारी आँकड़े नहीं होते, इसलिए यह अनुभव पर टिकी है, " +
+    "बाज़ार के आँकड़ों पर नहीं।",
+  sayFiguresMissing: "यह रही आपकी योजना। इस बार हमें व्यापार के आँकड़े नहीं मिल पाए, इसलिए दिखाने को कोई आँकड़ा नहीं है।",
+  soFar: "अब तक:",
+  profile: {
+    experience: {
+      local: "क्या आपने पहले ऐसा कोई कारोबार किया है?",
+      national: "क्या आपने पहले ऐसा कोई कारोबार किया है?",
+      export: "क्या आपने पहले कभी निर्यात किया है?",
+      import: "क्या आपने पहले कभी आयात किया है?",
+    },
+    experienceOptions: { new: "नहीं, यह पहली बार है", experienced: "हाँ, किया है" },
+    stage: "आप अभी कहाँ हैं?",
+    stageOptions: { idea: "अभी सिर्फ़ एक आइडिया है", selling: "मैं इसे पहले से बनाता या बेचता हूँ" },
+  },
+  takeBadges: {
+    promising: "हाँ, यह चल सकता है",
+    promising_if: "चल सकता है, अगर…",
+    hard: "यह मुश्किल होगा",
+    unclear: "अभी कहना मुश्किल है",
+  },
+  whatFirst: "पहले क्या करूँ?",
+  whyThink: "आप ऐसा क्यों सोचते हैं?",
+  hideWhy: "वजहें छिपाएँ",
+  numbersLater: "आँकड़े आपको आखिर में दिखेंगे।",
+  stepOf: (n: string, total: string) => `कदम ${n}, कुल ${total} में से`,
+  nextStep: "समझ गया, अगला कदम",
+  showNumbers: "आँकड़े दिखाइए",
+  finish: "पूरा हुआ",
+  back: "पीछे",
+  allSteps: "सारे कदम एक साथ देखें",
+  fullReport: "पूरी रिपोर्ट देखें",
+  fullReportNote: "हर आँकड़ा अपने स्रोत के साथ, सारे कदम, और PDF में सेव करने का बटन।",
+  backToTalk: "बातचीत पर वापस जाएँ",
+  startAgain: "फिर से शुरू करें",
+  tryAgain: "फिर कोशिश करें",
+  num: {
+    yourMarket: (partner: string, exports: boolean) => (exports ? `आपका बाज़ार: ${partner}` : `आपका सप्लायर: ${partner}`),
+    biggest: (partner: string, exports: boolean) =>
+      exports ? `सबसे बड़ा खरीदार: ${partner}` : `सबसे बड़ा सप्लायर: ${partner}`,
+    marketPlain: (partner: string, exports: boolean, period: string) =>
+      exports
+        ? `${period} में ${partner} ने भारत से यह सामान खरीदने पर इतना चुकाया।`
+        : `${period} में भारत ने ${partner} से यह सामान खरीदने पर इतना चुकाया।`,
+    share: (portion: string, exports: boolean) =>
+      exports
+        ? `विदेश में इसे बेचकर भारत जितना कमाता है, यह उसका ${portion} है।`
+        : `विदेश से इसे खरीदने पर भारत जितना खर्च करता है, यह उसका ${portion} है।`,
+    oneIn: (n: string) => `लगभग ${n} में से 1 हिस्सा`,
+    overHalf: "आधे से ज़्यादा हिस्सा",
+    growing: "बाज़ार बढ़ रहा है",
+    shrinking: "बाज़ार घट रहा है",
+    steady: "बाज़ार स्थिर है",
+    trendPlain: (from: string, exports: boolean, to: string) =>
+      exports
+        ? `सभी देशों को इस सामान का भारत का निर्यात, ${from} से ${to} तक।`
+        : `सभी देशों से इस सामान का भारत का आयात, ${from} से ${to} तक।`,
+    whole: "पूरा बाज़ार",
+    wholePlain: (period: string, exports: boolean) =>
+      exports ? `${period} में सभी देशों को इस सामान का भारत का निर्यात।` : `${period} में सभी देशों से इस सामान का भारत का आयात।`,
+    others: (exports: boolean) => (exports ? "दूसरे बड़े खरीदार" : "दूसरे बड़े सप्लायर"),
+    othersPlain: (list: string, exports: boolean) =>
+      exports
+        ? `${list} भी इसे खूब खरीदते हैं। एक बाज़ार धीमा हो तो आप दूसरे में बेच सकते हैं।`
+        : `${list} भी इसे खूब बेचते हैं। एक सप्लायर साथ न दे तो आप दूसरे से खरीद सकते हैं।`,
+    source: (source: string, product: string) => `स्रोत: ${source}, HS ${product}, जो आपके उत्पाद से बड़ी श्रेणी हो सकती है।`,
+  },
 };
 
 export const STRINGS: Record<Lang, Strings> = { en, hi };

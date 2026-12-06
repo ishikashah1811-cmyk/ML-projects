@@ -75,9 +75,21 @@ class DraftAssessment(BaseModel):
 class ActionPathDraft(BaseModel):
     """Output of the action-path generator."""
 
-    model_config = ConfigDict(json_schema_extra=ask_for("summary", "assessment"))
+    model_config = ConfigDict(json_schema_extra=ask_for("take", "take_why", "summary", "assessment"))
 
     title: str = Field(description="Short plan title. No numbers, no placeholders.")
+    take: str = Field(
+        default="",
+        description="Your honest view in two or three short sentences, as you would say it before "
+                    "any details: can this work for this user, and what is the hard part. Plain "
+                    "words. No numbers and no placeholders. Do not open with a bare yes or no: the "
+                    "page shows the verdict just above it.",
+    )
+    take_why: list[str] = Field(
+        default_factory=list,
+        description="Two or three short reasons for that view, one sentence each. No numbers and "
+                    "no placeholders.",
+    )
     summary: str = Field(
         default="",
         description=f"The short version in two or three sentences: what the facts say about this "

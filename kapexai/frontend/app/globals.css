@@ -2094,6 +2094,361 @@ button {
   margin: 16mm 14mm;
 }
 
+/* ---------- the conversation: one stage at a time, the numbers last ---------- */
+
+.talk {
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 28px;
+  scroll-margin-top: 16px;
+}
+
+.stage-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 36px;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-bar li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.stage-line {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.stage-bar .is-done .stage-line,
+.stage-bar .is-now .stage-line {
+  background: var(--accent);
+}
+
+.stage-bar .is-now {
+  color: var(--heading);
+  font-weight: 700;
+}
+
+.say {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.say .logo {
+  flex: none;
+  border-radius: 50%;
+}
+
+.say-text {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.say h2 {
+  margin: 0;
+  font-size: clamp(1.3rem, 3.4vw, 1.55rem);
+  line-height: 1.35;
+}
+
+.say h2:focus {
+  outline: none;
+}
+
+.say-note {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.say-note strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.talk-body {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+  padding-left: 54px;
+}
+
+.talk-card {
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.talk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.talk .primary,
+.quiet {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 1rem;
+}
+
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.quiet:hover {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.small {
+  font-size: 0.86rem;
+}
+
+/* about you */
+
+.ask {
+  display: grid;
+  gap: 12px;
+}
+
+.ask-text {
+  color: var(--heading);
+  font-size: 1.12rem;
+  font-weight: 600;
+}
+
+.choices {
+  display: grid;
+  gap: 10px;
+}
+
+.choice {
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.choice:hover,
+.choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.ask input[type="text"],
+.ask select {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.ask input[type="text"]:focus-visible,
+.ask select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint-strong);
+}
+
+.ask .quiet {
+  min-height: 0;
+  padding: 10px 16px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+/* our take */
+
+.take-title {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.take-badge {
+  justify-self: start;
+  margin: 0;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 0.9rem;
+}
+
+.take-text {
+  color: var(--body);
+  font-size: 1.08rem;
+  line-height: 1.65;
+}
+
+.take-why {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+  color: var(--body);
+  line-height: 1.7;
+}
+
+/* your steps */
+
+.step-of {
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.step-name {
+  margin: 0;
+  font-size: clamp(1.35rem, 3.4vw, 1.65rem);
+  line-height: 1.25;
+}
+
+.step-text {
+  color: var(--body);
+  line-height: 1.65;
+}
+
+.do-first {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--tint);
+}
+
+.do-first-label {
+  margin-bottom: 4px;
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.step-more {
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.step-more strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* the numbers */
+
+.key-numbers {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-number {
+  gap: 6px;
+  padding: 20px 22px;
+}
+
+.kn-kicker {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.kn-big {
+  color: var(--heading);
+  font-size: clamp(1.5rem, 4.4vw, 1.9rem);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.kn-plain {
+  color: var(--body);
+  line-height: 1.55;
+}
+
+.talk .ask-box {
+  margin: 12px 0 0;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.report-back {
+  margin: 24px 0 16px;
+}
+
+@media (max-width: 560px) {
+  .talk {
+    padding-top: 20px;
+  }
+
+  .stage-bar {
+    gap: 4px;
+    margin-bottom: 28px;
+  }
+
+  .stage-bar li {
+    font-size: 0.68rem;
+  }
+
+  .say .logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .talk-body {
+    padding-left: 0;
+  }
+
+  .talk-card {
+    padding: 20px 18px;
+  }
+
+  .talk-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .talk-actions > .link {
+    flex-basis: 100%;
+    padding: 8px 0;
+  }
+}
+
 @media print {
   :root {
     /* The light report palette: the PDF prints dark text on white. */
@@ -2154,6 +2509,9 @@ button {
   .status,
   .plan-nav,
   .ask-box,
+  .stage-bar,
+  .talk-actions,
+  .report-back,
   .print-btn,
   .lang-note,
   .change .text-btn,

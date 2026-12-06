@@ -91,6 +91,9 @@ PATHS = {"local": "a business in the user's own city or town in India",
 
 def describe_plan(plan: Plan) -> str:
     lines = [f"Title: {plan.title}", f"Path: {PATHS[plan.direction]}"]
+    if plan.take:
+        lines.append(f"Our take: {plan.take}")
+        lines += [f"   Why: {r}" for r in plan.take_why]
     if plan.summary:
         lines.append(f"Summary: {plan.summary}")
     if a := plan.assessment:

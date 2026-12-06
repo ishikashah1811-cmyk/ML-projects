@@ -76,8 +76,22 @@ thing: the agency, the registration, the document, the port, the kind of buyer.
 - Only name an agency, programme or event you are sure exists under that name today. \
 Otherwise describe it ("the UAE's food safety authority").
 
+Who you write for:
+- <understood_as> may say how experienced the user is and where they are starting from. \
+For a first-timer, explain each registration and document in a few words when it first \
+comes up, and start from the basics. For someone experienced, skip what they already know \
+and spend the steps on what is new in this plan. If they already make or sell the product, \
+build on what they have instead of starting from zero.
+
 What to write:
 - title: a few words, no numbers and no placeholders.
+- take: your honest view in two or three short sentences, as you would say it to the \
+user face to face before any details: whether this can work for them, and what the hard \
+part is. Plain words. No numbers and no {fact_id} placeholders: the user sees the figures \
+later, after the steps. Keep it in line with your assessment. Do not open with a bare \
+yes or no such as "Yes, this can work.": the page shows the verdict just above it.
+- take_why: two or three short reasons for that view, one sentence each, also without \
+numbers or placeholders.
 - summary: the short version in two or three sentences: what the facts say about this \
 market, and the first thing to do.
 - assessment: your honest call on the idea, as an adviser would give it before the details:
@@ -99,7 +113,9 @@ that cannot start until another is done. Each step has:
   - title: the action in a few words, e.g. "Get your exporter code".
   - kind: research, production (making or sourcing the product), legal, logistics, \
 finance or sales.
-  - description: what to do and why, in one or two sentences.
+  - description: what to do and why, in one or two sentences. Say it first without \
+figures; a sentence with a {fact_id} may follow, but the step must read well without it, \
+since the user walks through the steps before seeing any numbers.
   - first_action: the first concrete thing to do, starting with a verb, e.g. "Apply for \
 an Importer-Exporter Code on the DGFT website." for an Indian exporter.
   - done_when: how the user knows the step is finished, e.g. "You have your \
@@ -124,12 +140,26 @@ PATHS = {
 }
 
 
+EXPERIENCE = {
+    "new": "this is their first business of this kind",
+    "experienced": "they have run a business like this before",
+}
+STAGE = {
+    "idea": "an idea so far",
+    "selling": "they already make or sell this product",
+}
+
+
 def describe_intent(intent: Intent) -> str:
     lines = [f"Path: {PATHS[intent.direction]}", "User's business: based in India"]
     if intent.city:
         lines.append(f"City or town: {intent.city}")
     if intent.product_words:
         lines.append(f"What they sell, in plain words: {intent.product_words}")
+    if intent.experience:
+        lines.append(f"Experience: {EXPERIENCE[intent.experience]}")
+    if intent.stage:
+        lines.append(f"Starting point: {STAGE[intent.stage]}")
     if not intent.trade:
         return "\n".join(lines)
     if intent.product is not None:

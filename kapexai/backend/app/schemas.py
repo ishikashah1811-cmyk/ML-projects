@@ -206,6 +206,10 @@ class Plan(BaseModel):
     language: Language = Field(default="en", description="The language the plan is written in")
     direction: PlanPath = Field(default="export", description="Where the user sells")
     title: str = Field(min_length=1)
+    take: str = Field(
+        default="", description="The adviser's view in plain words, with no numbers: shown before the details."
+    )
+    take_why: list[str] = Field(default_factory=list, description="Reasons for the take, with no numbers.")
     summary: str = Field(
         default="", description="The short version, in a few sentences. Data only via placeholders."
     )

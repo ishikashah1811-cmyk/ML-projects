@@ -12,6 +12,8 @@ records why in a `VerificationReport`:
   inherit its dependencies, so the order still holds. A step's first action and "done
   when" are checked the same way, but may end up empty without dropping the step.
 - The summary is checked sentence by sentence, like a description.
+- The take, the plain-words view shown before any figures, is checked the same way, and its
+  reasons one by one; neither may cite a fact.
 - The assessment's headline, reasons and risks are checked the same way. For export and
   import, a call other than 'unclear' must cite a fact in its headline or a reason after
   that check; otherwise the whole assessment is dropped, since a verdict on a trade that
@@ -155,6 +157,9 @@ def verify(
         query=query,
         direction=direction,
         title=_clean_title(draft.title, DEFAULT_TITLE, "plan title", facts, report),
+        # The take comes before any figures, so it may not cite one either.
+        take=keep_sentences(draft.take, facts, "take", report, placeholders_allowed=False),
+        take_why=_keep_plain(draft.take_why, facts, "take reason", report),
         summary=keep_sentences(draft.summary, facts, "summary", report),
         assessment=_verify_assessment(draft.assessment, facts, report,
                                       needs_fact=trade),
@@ -174,6 +179,21 @@ def verify(
     return plan, report
 
 
+def _keep_plain(items: Iterable[str], facts: Mapping[str, Fact], where: str,
+                report: VerificationReport) -> list[str]:
+    """Items that state no number and cite no fact; the others are dropped."""
+    kept = []
+    for item in items:
+        item = item.strip()
+        if not item:
+            continue
+        if reasons := problems(item, facts, placeholders_allowed=False):
+            report.add(where, "; ".join(reasons), item, lost=True)
+        else:
+            kept.append(item)
+    return kept
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
@@ -189,12 +209,12 @@ def _clean_title(text: str, fallback: str, where: str, facts: Mapping[str, Fact]
 
 
 def keep_sentences(text: str, facts: Mapping[str, Fact], where: str,
-                    report: VerificationReport) -> str:
+                    report: VerificationReport, *, placeholders_allowed: bool = True) -> str:
     kept = []
     for sentence in SENTENCE_END_RE.split(text.strip()):
         if not sentence:
             continue
-        if reasons := problems(sentence, facts):
+        if reasons := problems(sentence, facts, placeholders_allowed=placeholders_allowed):
             report.add(where, "; ".join(reasons), sentence, lost=True)
         else:
             kept.append(sentence)

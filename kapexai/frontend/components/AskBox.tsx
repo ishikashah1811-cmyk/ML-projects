@@ -17,7 +17,7 @@ interface Exchange {
   error?: string;
 }
 
-export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, number> }) {
+export function AskBox({ plan, numbers, linked = true }: { plan: Plan; numbers: Map<string, number>; linked?: boolean }) {
   const { t, lang } = useLang();
   const [text, setText] = useState("");
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
@@ -72,7 +72,7 @@ export function AskBox({ plan, numbers }: { plan: Plan; numbers: Map<string, num
                 </p>
               ) : (
                 <p className={e.reply.status === "answered" ? "answer" : "answer muted"}>
-                  <FactText text={e.reply.answer} facts={plan.facts} numbers={numbers} />
+                  <FactText text={e.reply.answer} facts={plan.facts} numbers={numbers} linked={linked} />
                 </p>
               )}
             </li>

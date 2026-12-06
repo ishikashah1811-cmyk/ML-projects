@@ -35,6 +35,13 @@ FOCUS = "United Arab Emirates"
 
 DRAFT = {
     "title": "Export Alphonso mangoes to the UAE",
+    "take": "The Gulf already buys a lot of Indian mangoes, so the buyers are there. "
+            "The hard part is getting the fruit there fresh, and making sure you get paid.",
+    "take_why": [
+        "Alphonso is well known in the Gulf, so you do not have to explain your product.",
+        "Dubai is a short flight from Mumbai, so the fruit can arrive fresh.",
+        "The paperwork is the slow part for a first export, so start it early.",
+    ],
     "summary": "The United Arab Emirates is the biggest buyer of this product from India, at {f4}. "
                "Total exports grew from {f2} to {f1}. Start with your exporter code and APEDA "
                "registration, since every later step needs them.",
@@ -58,9 +65,9 @@ DRAFT = {
     },
     "steps": [
         {"id": "s1", "title": "Check what buyers want", "kind": "research",
-         "description": "India's exports of this product reached {f1}, and the United Arab Emirates "
-                        "bought {f4} of it. These figures cover all mangoes, guavas and mangosteens, "
-                        "not only Alphonso.",
+         "description": "Find out which grades and pack sizes buyers want before you buy any fruit. "
+                        "India's exports of this product reached {f1}, and the United Arab Emirates "
+                        "bought {f4} of it, counting all mangoes, guavas and mangosteens, not only Alphonso.",
          "first_action": "Ask two Dubai fruit importers which mango grades and pack sizes they buy most.",
          "done_when": "You know the grade and season your first buyers want.",
          "needs": ["Importer contacts in Dubai"]},

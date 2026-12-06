@@ -67,6 +67,10 @@ export interface Plan {
   /** The language the backend wrote the plan in. Older backends send none: English. */
   language: "en" | "hi";
   title: string;
+  /** The adviser's view in plain words, with no numbers. Older backends send none: empty. */
+  take: string;
+  /** Reasons for the take, with no numbers. */
+  take_why: string[];
   summary: string;
   /** Null when the model wrote no usable call, or the backend is older than assessments. */
   assessment: Assessment | null;
@@ -89,7 +93,13 @@ export interface Answers {
   market?: string;
   /** City or town, for a local business. */
   city?: string;
+  /** Asked by the website, not by /intake: so the plan fits a first-timer or an old hand. */
+  experience?: Experience;
+  stage?: Stage;
 }
+
+export type Experience = "new" | "experienced";
+export type Stage = "idea" | "selling";
 
 export interface Option {
   value: string;

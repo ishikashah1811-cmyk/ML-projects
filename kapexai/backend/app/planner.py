@@ -19,6 +19,9 @@ from app.reader import Reading
 from app.reference import Country, Product, ReferenceData
 
 Direction = Literal["local", "national", "export", "import"]
+# About the user, asked by the website after the idea: so the plan fits a first-timer or an old hand.
+Experience = Literal["new", "experienced"]
+Stage = Literal["idea", "selling"]
 """Where the user sells: their own city, across India, abroad; or buying from abroad."""
 TradeFlow = Literal["export", "import"]
 TRADE: frozenset[str] = frozenset({"export", "import"})
@@ -46,6 +49,10 @@ class Answers(BaseModel):
     market: str | None = Field(default=None, description=f"A country key from the options, or '{NOT_SURE}'")
     home: str | None = Field(default=None, description=f"Only '{INDIA}': KapexAI plans businesses in India")
     city: str | None = Field(default=None, max_length=80, description="The user's city or town")
+    experience: Experience | None = Field(
+        default=None, description="'new': their first business of this kind; 'experienced': they have run one")
+    stage: Stage | None = Field(
+        default=None, description="'idea': an idea so far; 'selling': they already make or sell it")
 
 
 class UnknownAnswer(ValueError):
@@ -74,6 +81,8 @@ class Intent:
     language: Language = DEFAULT_LANGUAGE
     """What the user sells, in their (or the reader's) own words."""
     city: str | None = None
+    experience: Experience | None = None
+    stage: Stage | None = None
 
     @property
     def trade(self) -> bool:
@@ -117,7 +126,8 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
     if direction not in TRADE:
         return Intent(query, direction, home, False, None, None,
                       direction_known=known or bool(answers.direction),
-                      product_words=product_words, city=city, language=language)
+                      product_words=product_words, city=city, language=language,
+                      experience=answers.experience, stage=answers.stage)
 
     if answers.market == NOT_SURE:
         counterpart = None
@@ -148,7 +158,7 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
 
     return Intent(query, direction, home, False, product, counterpart, candidates, declined,
                   direction_known=known or bool(answers.direction), product_words=product_words,
-                  city=city, language=language)
+                  city=city, language=language, experience=answers.experience, stage=answers.stage)
 
 
 def _with_suggestion(product: Product | None, candidates: tuple[Product, ...], reading: Reading,

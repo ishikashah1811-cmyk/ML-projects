@@ -81,7 +81,8 @@ def test_request_shape():
     schema = body["output_config"]["format"]
     assert schema["type"] == "json_schema"
     assert schema["schema"]["additionalProperties"] is False
-    assert set(schema["schema"]["required"]) == {"title", "summary", "assessment", "steps", "insufficient_data"}
+    assert set(schema["schema"]["required"]) == {"title", "take", "take_why", "summary", "assessment", "steps",
+                                                 "insufficient_data"}
     assessment = schema["schema"]["$defs"]["DraftAssessment"]
     assert set(assessment["required"]) == {"verdict", "headline", "reasons", "risks"}
     assert assessment["properties"]["verdict"]["enum"] == ["promising", "promising_if", "hard", "unclear"]

@@ -115,6 +115,8 @@ export function normalizePlan(plan: Plan): Plan {
     ...plan,
     direction: plan.direction ?? "export",
     language: plan.language ?? "en",
+    take: plan.take ?? "",
+    take_why: plan.take_why ?? [],
     summary: plan.summary ?? "",
     assessment: plan.assessment
       ? {

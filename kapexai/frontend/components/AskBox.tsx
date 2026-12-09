@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { PlanError, requestAnswer } from "@/lib/api";
 import { askExample, suggestedQuestions } from "@/lib/plan";
@@ -11,15 +11,38 @@ import { useLang } from "./LangProvider";
 /** Earlier answered turns sent with each question, so "and the UK?" makes sense. */
 const HISTORY = 6;
 
+/** Words to start a question with, from "Ask about this step". `n` changes on every click. */
+export interface AskDraft {
+  text: string;
+  n: number;
+}
+
 interface Exchange {
   question: string;
   reply: Reply | null;
   error?: string;
 }
 
-export function AskBox({ plan, numbers, linked = true }: { plan: Plan; numbers: Map<string, number>; linked?: boolean }) {
+export function AskBox({ plan, numbers, linked = true, draft = null }: {
+  plan: Plan;
+  numbers: Map<string, number>;
+  linked?: boolean;
+  draft?: AskDraft | null;
+}) {
   const { t, lang } = useLang();
   const [text, setText] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+
+  // "Ask about this step": start the question with the step's name, and put the cursor after it.
+  useEffect(() => {
+    if (!draft) return;
+    setText(draft.text);
+    const el = field.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+    requestAnimationFrame(() => el.setSelectionRange(draft.text.length, draft.text.length));
+  }, [draft]);
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const controller = useRef<AbortController | null>(null);
   const busy = exchanges.some((e) => e.reply === null && !e.error);
@@ -101,6 +124,7 @@ export function AskBox({ plan, numbers, linked = true }: { plan: Plan; numbers: 
           {t.yourQuestion}
         </label>
         <input
+          ref={field}
           id="follow-up"
           type="text"
           maxLength={500}

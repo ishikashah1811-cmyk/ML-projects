@@ -3,14 +3,18 @@
 import { useEffect, useState } from "react";
 
 import { isTrade } from "@/lib/intake";
-import { day, exactFact, longDate, market, planKey, sourceNumbers } from "@/lib/plan";
-import type { Answers, Plan, Understood } from "@/lib/types";
-import { AskBox } from "./AskBox";
+import { day, exactFact, longDate, market, planKey, readySteps, sourceNumbers } from "@/lib/plan";
+import { nodeStates } from "@/lib/road";
+import { doneKey } from "@/lib/roads";
+import { stepOrder, withoutFigures } from "@/lib/stages";
+import type { Answers, Plan, Step, Understood } from "@/lib/types";
+import { type AskDraft, AskBox } from "./AskBox";
 import { AssessmentCard } from "./AssessmentCard";
 import { ChangePlan } from "./ChangePlan";
 import { FactText } from "./FactText";
 import { useLang } from "./LangProvider";
 import { MarketChart } from "./MarketChart";
+import { Road } from "./Road";
 import { StepPath } from "./StepPath";
 
 /** Ticked steps live in this browser only; if storage is blocked, ticks last until the page closes. */
@@ -50,11 +54,29 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
   const { t, lang } = useLang();
   const numbers = sourceNumbers(plan);
   const facts = Object.values(plan.facts);
-  const storageKey = `kapexai:done:${planKey(plan)}`;
+  const storageKey = doneKey(planKey(plan));
   const [done, setDone] = useState<Set<string>>(() => loadDone(storageKey));
   // When this report was shown; the key on PlanView makes a new plan get a new date.
   const [prepared] = useState(() => new Date());
   const count = plan.steps.filter((s) => done.has(s.id)).length;
+  const [draft, setDraft] = useState<AskDraft | null>(null);
+  // The road, in the order the steps can be done; "you are here" is the first one ready to start.
+  const order = stepOrder(plan);
+  const ready = readySteps(plan.steps, done);
+  const next = order.find((s) => ready.has(s.id)) ?? null;
+  const states = nodeStates(
+    order.map((s) => done.has(s.id)),
+    next ? order.indexOf(next) : -1,
+    false,
+  );
+
+  function goToStep(step: Step) {
+    const el = document.getElementById(`step-${step.id}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+  }
+
+  const askAbout = (step: Step) => setDraft({ text: t.askAbout(step.title), n: (draft?.n ?? 0) + 1 });
 
   function update(next: Set<string>) {
     setDone(next);
@@ -91,14 +113,51 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
           </button>
         </p>
       )}
-      <header className="plan-head" id="overview">
-        <div className="report-top">
-          <p className="eyebrow">{sample ? t.eyebrowSample : t.eyebrowReport}</p>
+      <header className="road-head" id="overview">
+        <div className="road-head-title">
+          <p className="road-kicker">
+            {sample
+              ? t.sampleKicker(t.pathShort[plan.direction])
+              : t.reportKicker(t.pathShort[plan.direction], longDate(prepared, lang))}
+          </p>
+          <h2>{plan.title}</h2>
+        </div>
+        <div className="road-head-side">
+          {plan.assessment && (
+            <div className={`road-verdict verdict-${plan.assessment.verdict}`}>
+              <VerdictIcon verdict={plan.assessment.verdict} />
+              <div>
+                <p className="road-verdict-word">{t.takeBadges[plan.assessment.verdict]}</p>
+                {(plan.take || plan.assessment.headline) && (
+                  <p className="road-verdict-line">
+                    {plan.take || <FactText text={plan.assessment.headline} facts={plan.facts} numbers={numbers} />}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
           <button type="button" className="chip print-btn" onClick={() => window.print()}>
             {t.savePdf}
           </button>
         </div>
-        <h2>{plan.title}</h2>
+      </header>
+
+      {order.length > 0 && (
+        <Road steps={order} states={states} onPick={(i) => goToStep(order[i])} />
+      )}
+
+      {order.length > 0 && (
+        <NextStep
+          step={next}
+          plan={plan}
+          numbers={numbers}
+          onDone={(step) => toggle(step.id)}
+          onAsk={context ? askAbout : undefined}
+          onReset={() => update(new Set())}
+        />
+      )}
+
+      <div className="plan-head">
         <dl className="report-meta">
           <div>
             <dt>{t.preparedFor}</dt>
@@ -131,7 +190,7 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
             <FactText text={plan.summary} facts={plan.facts} numbers={numbers} />
           </p>
         )}
-      </header>
+      </div>
 
       <PlanNav sections={sections} done={count} total={plan.steps.length} />
 
@@ -178,7 +237,7 @@ export function PlanView({ plan, sample, context, onReplan }: Props) {
         </section>
       )}
 
-      {context && <AskBox plan={plan} numbers={numbers} />}
+      {context && <AskBox plan={plan} numbers={numbers} draft={draft} />}
 
       {facts.length > 0 && (
         <section id="sources" className="section" aria-labelledby="sources-title">
@@ -272,5 +331,77 @@ function PlanNav({ sections, done, total }: { sections: Section[]; done: number;
         </span>
       </a>
     </nav>
+  );
+}
+
+/** The one thing to do now, with a way to tick it off or ask about it. */
+function NextStep({ step, plan, numbers, onDone, onAsk, onReset }: {
+  step: Step | null;
+  plan: Plan;
+  numbers: Map<string, number>;
+  onDone: (step: Step) => void;
+  onAsk?: (step: Step) => void;
+  onReset: () => void;
+}) {
+  const { t } = useLang();
+  if (!step) {
+    return (
+      <section className="next-card is-finished" aria-labelledby="next-title">
+        <p className="next-kicker">{t.allDone}</p>
+        <h3 id="next-title" aria-live="polite">
+          {t.allDoneTitle}
+        </h3>
+        <p className="next-first">{t.allDoneNote}</p>
+        <div className="talk-actions">
+          <button type="button" className="quiet" onClick={onReset}>
+            {t.startOver}
+          </button>
+        </div>
+      </section>
+    );
+  }
+  const description = withoutFigures(step.description);
+  return (
+    <section className="next-card" aria-labelledby="next-title">
+      <p className="next-kicker">{t.nextStepKicker(t.kinds[step.kind])}</p>
+      {/* Read out when a step is ticked and the next one takes its place. */}
+      <h3 id="next-title" aria-live="polite">
+        {step.title}
+      </h3>
+      {step.first_action ? (
+        <p className="next-first">
+          <strong>{t.first}</strong> <FactText text={step.first_action} facts={plan.facts} numbers={numbers} />
+        </p>
+      ) : (
+        description && <p className="next-first">{description}</p>
+      )}
+      <div className="talk-actions">
+        <button type="button" className="now-btn" onClick={() => onDone(step)}>
+          {t.markDone}
+        </button>
+        {onAsk && (
+          <button type="button" className="quiet" onClick={() => onAsk(step)}>
+            {t.askAboutStep}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** A tick, an "if", a warning or a question mark, beside the verdict's words. */
+function VerdictIcon({ verdict }: { verdict: NonNullable<Plan["assessment"]>["verdict"] }) {
+  const paths: Record<typeof verdict, string> = {
+    promising: "M7 12.5l3.5 3.5 7-8",
+    promising_if: "M7 12h9M13 8.5l3.5 3.5-3.5 3.5",
+    hard: "M12 7v6M12 16.5v.5",
+    unclear: "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6M12 16.5v.5",
+  };
+  return (
+    <span className="road-verdict-icon" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24">
+        <path d={paths[verdict]} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   );
 }

@@ -6,6 +6,8 @@ import { PlanError, requestIntake, requestPlan } from "@/lib/api";
 import { type Values, forLine, initialValues, isTrade, mergeAnswers } from "@/lib/intake";
 import { LANGS, STRINGS } from "@/lib/i18n";
 import { normalizePlan, planKey, sourceNumbers } from "@/lib/plan";
+import { nodeStates } from "@/lib/road";
+import { type SavedRoad, browserStore, newRoad, saveRoad } from "@/lib/roads";
 import { keyNumbers, profileQuestions, stageNames, stepOrder, withProfile } from "@/lib/stages";
 import type { Answers, Plan, Understood } from "@/lib/types";
 import sample from "@/mocks/sample-plan.json";
@@ -22,9 +24,12 @@ import {
   Waiting,
 } from "./Conversation";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { Intro, RouteMap, useTypedPlaceholder } from "./Landing";
 import { useLang } from "./LangProvider";
 import { Logo } from "./Logo";
+import { MyRoads } from "./MyRoads";
 import { type PlanContext, PlanView } from "./PlanView";
+import { Road } from "./Road";
 
 const SAMPLE_PLAN = normalizePlan(sample as Plan);
 
@@ -38,6 +43,7 @@ type View = "take" | "steps" | "end";
  */
 type State =
   | { status: "idle" }
+  | { status: "roads" }
   | { status: "reading"; talking: boolean }
   | {
       status: "asking";
@@ -72,6 +78,8 @@ export function Planner() {
   const status = useRef<HTMLDivElement>(null);
   const talk = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const [typed, stopTyping] = useTypedPlaceholder(t.typedExample);
   const busy = state.status === "reading" || state.status === "planning";
   const landing =
     state.status === "idle" ||
@@ -92,6 +100,12 @@ export function Planner() {
   useEffect(() => {
     if (landing && state.status !== "idle") status.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [landing, state.status]);
+
+  // Opening the full report starts at its top.
+  const report = state.status === "done" && state.report ? planKey(state.plan) : null;
+  useEffect(() => {
+    if (report) results.current?.scrollIntoView({ block: "start" });
+  }, [report]);
 
   /** Ask /intake what it understood. Ask its questions, then ours, then make the plan. */
   async function advance(text: string, answers: Answers, talking: boolean) {
@@ -139,6 +153,9 @@ export function Planner() {
     setState({ status: "planning" });
     const plan = normalizePlan(await requestPlan(text, answers, lang, current.signal));
     const context = { query: text, answers, understood };
+    // Kept in this browser, for My roads.
+    const store = browserStore();
+    if (store) saveRoad(store, newRoad(plan, context));
     setState({ status: "done", plan, sample: false, context, view: "take", step: 0, report: false });
   }
 
@@ -204,34 +221,55 @@ export function Planner() {
   const showSample = () =>
     setState({ status: "done", plan: SAMPLE_PLAN, sample: true, context: null, view: "take", step: 0, report: false });
 
+  function showRoads() {
+    controller.current?.abort();
+    setState({ status: "roads" });
+  }
+
+  /** A saved road opens at the full report: the conversation was had when it was made. */
+  const openRoad = (road: SavedRoad) =>
+    setState({ status: "done", plan: road.plan, sample: false, context: road.context, view: "take", step: 0, report: true });
+
   return (
     <>
       <header className="topbar">
         <div className="topbar-inner">
           <a className="wordmark" href="/">
-            <Logo size={32} />
+            <Logo size={34} />
             <span className="brand">KapexAI</span>
-            <span className="brand-sub">{t.brandSub}</span>
           </a>
           <nav className="topnav" aria-label="Site">
             {landing && <a href="#how">{t.howItWorks}</a>}
             <button type="button" className="link" onClick={showSample}>
               {t.sampleReport}
             </button>
-            <div className="lang-switch" role="group" aria-label={t.language}>
-              {LANGS.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  lang={l}
-                  aria-pressed={lang === l}
-                  className={lang === l ? "is-on" : undefined}
-                  onClick={() => setLang(l)}
-                >
-                  {STRINGS[l].langName}
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              className="link"
+              aria-current={state.status === "roads" ? "page" : undefined}
+              onClick={showRoads}
+            >
+              {t.myRoads}
+            </button>
+            <button type="button" className="pill" onClick={restart}>
+              {t.startPlan}
+            </button>
+            {LANGS.length > 1 && (
+              <div className="lang-switch" role="group" aria-label={t.language}>
+                {LANGS.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    lang={l}
+                    aria-pressed={lang === l}
+                    className={lang === l ? "is-on" : undefined}
+                    onClick={() => setLang(l)}
+                  >
+                    {STRINGS[l].langName}
+                  </button>
+                ))}
+              </div>
+            )}
           </nav>
         </div>
       </header>
@@ -241,80 +279,89 @@ export function Planner() {
           <>
             <section className="hero">
               <div className="hero-copy">
-                <p className="eyebrow">{t.eyebrow}</p>
-                <h1>{t.heroTitle}</h1>
-                <p className="lede">{t.lede}</p>
-                <ul className="assurances">
-                  {t.assurances.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </div>
-
-              <form
-                className="brief"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  start();
-                }}
-              >
-                <h2 className="brief-title">{t.briefTitle}</h2>
-                <p className="muted">{t.briefNote}</p>
-                <label htmlFor="query">{t.queryLabel}</label>
-                <textarea
-                  id="query"
-                  ref={input}
-                  rows={4}
-                  maxLength={2000}
-                  value={query}
-                  placeholder={t.queryPlaceholder}
-                  aria-describedby="query-help"
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
-                  }}
-                />
-                <p id="query-help" className="brief-help">
-                  {t.queryHelp}
+                <p className="hero-badge">
+                  <span className="badge-dot" aria-hidden="true" />
+                  {t.heroBadge}
                 </p>
-                <button type="submit" className="primary" disabled={busy}>
-                  {t.submit}
-                </button>
+                <h1>
+                  <span>{t.heroTitle[0]}</span> <span className="hero-accent">{t.heroTitle[1]}</span>
+                </h1>
+                <p className="lede">{t.lede}</p>
 
-                <div aria-live="polite" ref={status} className="status">
-                  {state.status === "reading" && <Waiting message={t.reading} onCancel={restart} />}
-                  {state.status === "error" && (
-                    <p role="alert" className="error">
-                      {state.message}
-                    </p>
-                  )}
-                </div>
+                <form
+                  className="brief"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    start();
+                  }}
+                >
+                  <label htmlFor="query" className="visually-hidden">
+                    {t.queryLabel}
+                  </label>
+                  <div className="brief-box">
+                    <textarea
+                      id="query"
+                      ref={input}
+                      rows={2}
+                      maxLength={2000}
+                      value={query}
+                      placeholder={typed}
+                      aria-describedby="query-help"
+                      onFocus={stopTyping}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
+                      }}
+                    />
+                    <button type="submit" className="go" disabled={busy}>
+                      {t.submit}
+                    </button>
+                  </div>
+                  <p id="query-help" className="brief-help">
+                    {t.queryHelp}
+                  </p>
 
-                <div className="examples">
-                  <span className="muted">{t.examples}</span>
-                  <ul>
-                    {t.exampleQueries.map((example) => (
-                      <li key={example}>
-                        <button
-                          type="button"
-                          className="link"
-                          onClick={() => {
-                            setQuery(example);
-                            input.current?.focus();
-                          }}
-                        >
-                          {example}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </form>
+                  <div aria-live="polite" ref={status} className="status">
+                    {state.status === "reading" && <Waiting message={t.reading} onCancel={restart} />}
+                    {state.status === "error" && (
+                      <p role="alert" className="error">
+                        {state.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="examples">
+                    <span className="muted">{t.examples}</span>
+                    <ul>
+                      {t.exampleQueries.map((example) => (
+                        <li key={example}>
+                          <button
+                            type="button"
+                            className="chip"
+                            onClick={() => {
+                              stopTyping();
+                              setQuery(example);
+                              input.current?.focus();
+                            }}
+                          >
+                            {example}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </form>
+              </div>
+              <RouteMap />
             </section>
             <Intro onSample={showSample} />
           </>
+        ) : state.status === "roads" ? (
+          <div className="talk roads-page" ref={talk}>
+            <MyRoads headingRef={heading} onOpen={openRoad} onStart={restart} />
+          </div>
         ) : state.status === "done" && state.report ? (
-          <div className="results">
+          <div className="results" ref={results}>
             <p className="report-back">
               <button type="button" className="quiet" onClick={() => go({ report: false })}>
                 <span aria-hidden="true">←</span> {t.backToTalk}
@@ -366,6 +413,8 @@ function momentKey(state: State): string | null {
       return `asking:${state.asks[state.index].question.id}:${state.index}`;
     case "planning":
       return "planning";
+    case "roads":
+      return "roads";
     case "error":
       return state.talking ? "error" : null;
     case "done":
@@ -421,6 +470,11 @@ function Talk({ state, headingRef, onAnswer, onCancel, onRestart, go }: {
           <StageBar names={names} current={3} />
           <Say text={say} headingRef={headingRef} />
           <div className="talk-body">
+            <Road
+              steps={steps}
+              states={nodeStates(steps.map(() => false), i, true)}
+              onPick={(index) => go({ step: index })}
+            />
             <StepView
               plan={plan}
               numbers={numbers}
@@ -527,47 +581,5 @@ function Talk({ state, headingRef, onAnswer, onCancel, onRestart, go }: {
         <Waiting message={t.reading} onCancel={onCancel} />
       </div>
     </>
-  );
-}
-
-function Intro({ onSample }: { onSample: () => void }) {
-  const { t } = useLang();
-  return (
-    <div className="intro">
-      <section id="how" className="intro-block" aria-labelledby="how-title">
-        <h2 id="how-title">{t.howItWorks}</h2>
-        <ol className="how-steps">
-          {t.howSteps.map(([title, text], i) => (
-            <li key={title}>
-              <span className="how-num" aria-hidden="true">
-                {i + 1}
-              </span>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="intro-block" aria-labelledby="contents-title">
-        <h2 id="contents-title">{t.contentsTitle}</h2>
-        <p className="muted">{t.contentsNote}</p>
-        <ol className="contents">
-          {t.contents.map(([title, text]) => (
-            <li key={title}>
-              <div>
-                <strong>{title}</strong>
-                <span>{text}</span>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <p className="intro-cta">
-          <button type="button" className="link" onClick={onSample}>
-            {t.seeSample}
-          </button>
-        </p>
-      </section>
-    </div>
   );
 }

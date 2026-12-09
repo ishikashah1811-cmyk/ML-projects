@@ -14,10 +14,13 @@ The business is always in India; a request about a business elsewhere is decline
 
 ## Languages
 
-KapexAI works in English and Hindi (`app/language.py`, `frontend/lib/i18n.ts`):
+KapexAI works in English and Hindi (`app/language.py`, `frontend/lib/i18n.ts`).
+
+**Hindi is paused on the website for now.** The switch is hidden (`LANGS` in `lib/i18n.ts` is English only, and a saved Hindi choice is not restored). The Hindi words stay in the code; words added since have none yet and fall back to English. To bring Hindi back, add `"hi"` to `LANGS` and translate the words a test lists as falling back. The backend still takes `language: "hi"`.
+
 - Requests can be written in English, Hindi or a mix, whatever language is chosen.
 - The plan and the follow-up answers are written by the LLM in the chosen language.
-- The text code writes (questions, notes, disclaimers, fallback titles, error messages) has a Hindi version for each English one. A test fails if a new one has none.
+- The text code writes (questions, notes, disclaimers, fallback titles, error messages) has a Hindi version for each English one, except the website's words added while Hindi is paused. A test fails if a Hindi word is not in Devanagari.
 - The number rule holds in Hindi too: the verifier deletes Devanagari digits and Hindi amount words (हज़ार, लाख, करोड़, प्रतिशत, फ़ीसदी), and splits sentences at `।` as well as `.`.
 - In Hindi, the website shows figures in the Indian system ("2.7 करोड़ USD", "2,70,06,969 USD") and dates as "5 दिसंबर 2026".
 - Product descriptions and country names come from UN Comtrade's official lists and stay in English, as do fact labels and the gaps a fetcher reports.
@@ -128,9 +131,11 @@ backend/
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
-  components/        Planner (landing form + the conversation), Conversation (its stages), PlanView,
-                     MarketChart, StepPath, ChangePlan, AskBox, FactText, Logo
-  lib/               types.ts (mirrors the backend), plan.ts, intake.ts and stages.ts (pure helpers), api.ts
+  components/        Planner (home page + the conversation), Landing (route picture, how it works),
+                     Conversation (its stages), Road, PlanView, MyRoads, MarketChart, StepPath,
+                     ChangePlan, AskBox, FactText, Logo
+  lib/               types.ts (mirrors the backend), plan.ts, intake.ts, stages.ts and road.ts (pure
+                     helpers), roads.ts (plans kept in the browser), api.ts
   mocks/             sample-plan.json (made-up numbers, labelled as such)
   tests/             node --test
 ```
@@ -165,7 +170,7 @@ npm run dev                              # http://localhost:3000
 npm test                                 # helper tests
 ```
 
-"Sample report" (in the top bar, or "See a sample report" further down the page) works with no backend. Plans from the form need the backend running on `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`; copy `.env.example` to `.env.local` to change it).
+"Sample road" (in the top bar, or "See a sample road" further down the page) works with no backend. Plans from the form need the backend running on `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`; copy `.env.example` to `.env.local` to change it).
 
 ### Settings
 
@@ -237,9 +242,13 @@ Both endpoints take `{"query": "...", "answers": {...}, "language": "en"}`. `lan
 
 ## Frontend
 
-The look is dark and quiet: a Rich Black `#0c0c16` page, serif headings (Georgia or the system serif, no web fonts) and sans-serif body text. The light brand colours (Periwinkle `#b8baff`, Columbia Blue `#c9e8ff`, Celadon `#b9f0d7`) are used for links, notes and good news, and Medium Slate Blue `#6666ff` for the logo. Tokens are at the top of `app/globals.css`, and every text pair passes WCAG AA on each dark surface. The printed report keeps a light palette, set at the end of the same file. The report sits on a dark sheet with numbered sections. The steps are a timeline, and a sticky bar holds the section tabs and a progress ring. Animations are off when the system asks for reduced motion.
+The look is "Lagoon": calm on the eyes, with a little life in it. A deep teal-black page (`#0d191c`) with two soft, still pools of colour behind it; mint (`#7fd8be`) for the brand, links and good news; marigold (`#f2b866`) only for "you, now": your next step, your market's bar, where you are on the road, and the one main button on the home page. Risks are coral (`#ff9e8c`), so a risk never looks like a next step. Headings are Bricolage Grotesque and text is DM Sans, both served from the site itself (`@fontsource-variable`), with no request to a font service. Tokens are at the top of `app/globals.css`; every text colour is at least 5.7:1 on every surface (WCAG AA asks 4.5:1), and the chart's two bar colours pass the colour-blind checks. The printed report keeps a light palette, set at the end of the same file. The logo is a dashed orbit round a marigold dot.
 
-The landing page presents the service: a top bar (How it works, Sample report, and an English | हिंदी switch remembered in the browser), a short pitch with what the report rests on, and a "Request your report" form. Below them are "How it works" and "What your report includes". Once the user starts, the page becomes a conversation instead.
+Motion happens once and stops: the page rises in as it opens, the example idea types itself into the empty box, a dot travels from India to the UAE in the picture of routes, the walked part of the road draws itself, and "you are here" pulses three times. Nothing loops. With reduced motion asked for, none of it happens: the example shows in full and the dot sits at the UAE.
+
+The home page: a top bar (How it works, Sample road, My roads, and Start a plan), "Tell us what you want to sell. We'll map the road.", one box with **Map my road**, a few example ideas, and the picture of routes. Below them are "Four calm steps from idea to first sale" and where the figures come from, with **See a sample road**. Once the user starts, the page becomes a conversation instead.
+
+**My roads** keeps every plan a user makes, in their own browser (`lib/roads.ts`, at most 12, the oldest going first, nothing sent anywhere). Each shows its path, when it was saved, the request and how many steps are ticked. **Open** goes back to its report, with its ticks and its questions box; **Remove** deletes it and its ticks.
 
 The website talks to the user in stages, so nobody meets a page of numbers first. A bar across the top shows five stages: **Your idea**, **About you**, **Our take**, **Your steps** and **The numbers** ("What's next" for a plan with no figures). Each stage starts with one line from KapexAI, which gets the focus so keyboard and screen reader users start there.
 
@@ -249,7 +258,7 @@ The website talks to the user in stages, so nobody meets a page of numbers first
    - After each round the answers go back to `/intake`, which may ask a follow-up, for example after the product is described again. A "So far" line says what is understood.
    - Then two questions of the website's own: have you done this before (in the words of the path: "Have you exported anything before?"), and is it an idea or do you already make or sell it. They go to `POST /plan` as `experience` and `stage`.
 3. **Our take.** The verdict as a badge ("Yes, this can work", "It can work, if…", "This will be hard", "Hard to say yet") and the take in plain words. "Why do you think so?" shows the reasons. No numbers.
-4. **Your steps.** One step at a time, after everything it depends on: what to do and why, what to do first, when it is done, and what it needs. Sentences with figures are left out here. "See all the steps at once" opens the full report.
+4. **Your steps.** One step at a time, after everything it depends on: what to do and why, what to do first, when it is done, and what it needs. Sentences with figures are left out here. Above the step, **the road** shows every step as a stop on a winding road (`components/Road.tsx`, `lib/road.ts`): the ones read so far in mint, this one in marigold with "You are here", the rest dotted. Each stop is a button that goes to that step. Where the road does not fit across (a phone, or a long plan), it runs top to bottom. "See all the steps at once" opens the full report.
 5. **The numbers.** At most three, each with a plain sentence (`lib/stages.ts`):
    - the target market, or the biggest buyer or supplier, with its share in words ("about 1 in every 3 dollars of what India earns selling it abroad")
    - whether the market is growing, shrinking or steady, from the total of two years
@@ -257,11 +266,12 @@ The website talks to the user in stages, so nobody meets a page of numbers first
 
    Then the source and product code, **See the full report**, **Start again** and the questions box. A local or national plan ends here without numbers, and says why.
 
-**The full report** stays one click away, with "Back to the conversation" above it. **Change** in the report makes a new plan; the answers about the user are kept, so it goes straight to planning. "Sample report" opens the sample at Our take.
+**The full report** stays one click away, with "Back to the conversation" above it. **Change** in the report makes a new plan; the answers about the user are kept, so it goes straight to planning. "Sample road" opens the sample at Our take.
 
 In the full report:
 
-- The plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date, the path and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a paper report: every step open, sources as footnotes, and the page around the report, its buttons, tabs and questions box left out.
+- **Your road** comes first: the title, the verdict with the take in a sentence, **Save as PDF**, the road with ticked steps and "You are here" at the first step that can start now, and a **Next step** card with what to do first. **Mark as done** ticks it and brings up the next one; **Ask about this step** starts a question with the step's name in the questions box (not for the sample, which has nothing real to ask about).
+- Then the plan is laid out as an **advisory report**: a header with who it was prepared for (the request), the date, the path and how many sourced figures it rests on, then numbered sections. **Save as PDF** prints it as a paper report: every step open, sources as footnotes, and the page around the report, its buttons, tabs and questions box left out.
 - If the language is switched after a report is made, the report stays as it was written and offers to make it again in the new language.
 - **This plan is for** shows the path in one line ("Selling papad in Indore", "Exporting Mangoes (HS 080450) from India to United Arab Emirates"). **Change** edits it (the path, the product in your own words, the city for a local plan, the market from Comtrade's list for a trade plan) and makes a new plan.
 - The **summary** comes first, then **Our assessment**: the verdict, its headline, "Why" and "Biggest risks". A call with no figures behind it (local and national plans) says it rests on experience with similar businesses, not on market figures.

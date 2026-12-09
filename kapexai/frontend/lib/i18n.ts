@@ -5,7 +5,11 @@ import type { Experience, Path, Stage, StepKind, Verdict } from "./types";
 
 export type Lang = "en" | "hi";
 
-export const LANGS: Lang[] = ["en", "hi"];
+/**
+ * The languages the website offers. Hindi is paused: its words stay below, and adding "hi" back here
+ * brings the switch back. Words added since have no Hindi yet and show in English.
+ */
+export const LANGS: Lang[] = ["en"];
 
 /** Locales for numbers and dates. Hindi uses the Indian system: "2.7 करोड़", "2,70,06,969". */
 export const NUMBER_LOCALE: Record<Lang, string> = { en: "en-US", hi: "hi-IN" };
@@ -16,36 +20,27 @@ const en = {
   language: "Language",
 
   // top bar and footer
-  brandSub: "Small business advisory",
   howItWorks: "How it works",
-  sampleReport: "Sample report",
+  sampleReport: "Sample road",
+  myRoads: "My roads",
+  startPlan: "Start a plan",
   footBrand: "Small business advisory, India",
   footNote: "Trade figures: UN Comtrade. Guidance only, not legal, tax or financial advice.",
 
   // landing
-  eyebrow: "For businesses in India",
-  heroTitle: "Turn your business idea into a clear plan",
+  heroBadge: "Advice for small businesses in India",
+  heroTitle: ["Tell us what you want to sell.", "We’ll map the road."],
   lede:
-    "Papad made at home for your neighbourhood, candles sold online across India, or mangoes shipped abroad: " +
-    "tell us your idea. You get an honest assessment and a step-by-step plan, with the registrations you need " +
-    "and the first thing to do.",
-  assurances: [
-    "Plans for selling in your city, across India, or abroad",
-    "Export and import figures from UN Comtrade, each footnoted to its source",
-    "What we could not verify is listed, never guessed",
-  ],
-  briefTitle: "Request your report",
-  briefNote: "Takes about a minute. No account needed.",
-  queryLabel: "What business do you want to start or grow?",
-  queryPlaceholder: "e.g. I want to start a papad business from home in Indore",
-  queryHelp:
-    "Say what you make or sell, and where: your city, across India, or abroad. We’ll ask about anything missing.",
-  submit: "Get my report",
-  examples: "Examples",
+    "Say it the way you’d say it to a friend. KapexAI checks the market, lists the papers you need, " +
+    "and tells you the one thing to do first.",
+  queryLabel: "What do you want to sell, and where?",
+  typedExample: "I want to export Alphonso mangoes to Dubai",
+  queryHelp: "In your city, across India, or abroad. We’ll ask about anything missing.",
+  submit: "Map my road",
+  examples: "Or try",
   exampleQueries: [
     "Start a papad business from home in my city",
     "Sell handmade candles across India online",
-    "Export Alphonso mangoes from India to Dubai",
     "Import cashew nuts from Vietnam",
   ],
   reading: "Reviewing your request…",
@@ -59,32 +54,47 @@ const en = {
   cannotShow: (message: string) =>
     `We got your plan but could not show it (${message}). If you just updated KapexAI, restart the backend ` +
     "window, then make the plan again.",
+  howTitle: "Four calm steps from idea to first sale.",
   howSteps: [
+    ["Say it plainly", "Type what you want to sell and where. No forms, no jargon."],
     [
-      "Describe your idea",
-      "A sentence or two: what you make or sell, and where you want to sell it. If something is unclear, we ask.",
+      "Hear our honest take",
+      "Can it work, and what could stop it? In plain words first. The figures come last, with their source.",
     ],
-    [
-      "We plan your path",
-      "In your city or across India: registrations, pricing and first customers. For export or import, we also " +
-        "check the official trade figures in UN Comtrade.",
-    ],
-    [
-      "You get an advisory report",
-      "Our assessment, the key numbers, a step-by-step plan and the main risks. Save it as a PDF to share.",
-    ],
+    ["Walk the road", "Registrations, buyers, packing and shipping in order, each with a first move."],
+    ["Ask anything", "Stuck on a step? Ask in your own words and get a straight answer."],
   ],
-  contentsTitle: "What your report includes",
-  contentsNote: "The same structure every time, so you can compare ideas side by side.",
-  contents: [
-    ["Our assessment", "A clear verdict on the idea, with the reasons and the biggest risks"],
-    ["The market in numbers", "For export and import: trade value, growth and your market’s share, charted"],
-    ["Your action plan", "Steps in order, each with a first action and a finish line"],
-    ["Strategic analysis", "Frameworks such as SWOT, applied to your idea"],
-    ["What we could not verify", "The gaps to check yourself before you commit money"],
-    ["Sources", "Every figure with its source, period and retrieval date"],
-  ],
-  seeSample: "See a sample report",
+  figuresTitle: "Real figures, with the source next to them.",
+  figuresText:
+    "Every trade figure comes from UN Comtrade and shows its year. Where the data covers more than your " +
+    "product, we say so. What we could not check is listed, never guessed.",
+  seeSample: "See a sample road",
+
+  // my roads: plans kept in this browser
+  roadsNote: "The plans you make are kept in this browser only, so you can come back to them. Nothing is sent anywhere.",
+  roadsEmpty: "No roads yet. Make a plan and it will be kept here.",
+  open: "Open",
+  remove: "Remove",
+  removeAria: (title: string) => `Remove “${title}”`,
+  openAria: (title: string) => `Open “${title}”`,
+  savedOn: (date: string) => `Saved ${date}`,
+  removed: (title: string) => `Removed “${title}”.`,
+
+  // the road: every step, with where you are
+  roadLabel: "Your road",
+  youAreHere: "You are here",
+  roadStep: (n: string, title: string) => `Step ${n}: ${title}`,
+  roadDone: "done",
+  roadSeen: "read",
+
+  // your road: the top of the report
+  reportKicker: (path: string, date: string) => `Your road · ${path} · ${date}`,
+  sampleKicker: (path: string) => `Sample road · ${path}`,
+  nextStepKicker: (kind: string) => `Next step · ${kind}`,
+  first: "First:",
+  askAboutStep: "Ask about this step",
+  askAbout: (title: string) => `About “${title}”: `,
+  allDoneTitle: "You have walked the whole road.",
 
   // questions
   continue: "Continue",
@@ -124,8 +134,6 @@ const en = {
 
   // the report
   sampleBanner: "Sample plan with made-up numbers, to preview the layout. Not real trade data.",
-  eyebrowSample: "Sample advisory report",
-  eyebrowReport: "Advisory report",
   savePdf: "Save as PDF",
   preparedFor: "Prepared for",
   date: "Date",
@@ -322,42 +330,14 @@ const en = {
 
 export type Strings = typeof en;
 
-const hi: Strings = {
+const hi = {
   langName: "हिंदी",
   language: "भाषा",
 
-  brandSub: "छोटे कारोबार के लिए सलाह",
   howItWorks: "यह कैसे काम करता है",
-  sampleReport: "नमूना रिपोर्ट",
   footBrand: "छोटे कारोबार के लिए सलाह, भारत",
   footNote: "व्यापार के आँकड़े: UN Comtrade। सिर्फ़ मार्गदर्शन, कानूनी, टैक्स या वित्तीय सलाह नहीं।",
 
-  eyebrow: "भारत के कारोबारियों के लिए",
-  heroTitle: "अपने कारोबार के आइडिया को साफ़ योजना में बदलें",
-  lede:
-    "मोहल्ले के लिए घर में बने पापड़, पूरे भारत में ऑनलाइन बिकती मोमबत्तियाँ, या विदेश भेजे जाने वाले आम: " +
-    "हमें अपना आइडिया बताइए। आपको मिलेगा एक ईमानदार आकलन और कदम-दर-कदम योजना, ज़रूरी रजिस्ट्रेशन और " +
-    "सबसे पहला काम।",
-  assurances: [
-    "अपने शहर में, पूरे भारत में या विदेश में बेचने की योजना",
-    "निर्यात और आयात के आँकड़े UN Comtrade से, हर आँकड़े के साथ उसका स्रोत",
-    "जिसकी पुष्टि नहीं हो पाई, वह साफ़ लिखा जाता है, अंदाज़ा नहीं लगाया जाता",
-  ],
-  briefTitle: "अपनी रिपोर्ट पाएँ",
-  briefNote: "लगभग एक मिनट लगता है। कोई अकाउंट नहीं चाहिए।",
-  queryLabel: "आप कौन-सा कारोबार शुरू करना या बढ़ाना चाहते हैं?",
-  queryPlaceholder: "जैसे: इंदौर में घर से पापड़ का कारोबार शुरू करना है",
-  queryHelp:
-    "बताइए कि आप क्या बनाते या बेचते हैं, और कहाँ बेचना है: अपने शहर में, पूरे भारत में, या विदेश में। " +
-    "जो बात छूट जाएगी, वह हम पूछ लेंगे।",
-  submit: "मेरी रिपोर्ट बनाइए",
-  examples: "उदाहरण",
-  exampleQueries: [
-    "अपने शहर में घर से पापड़ का कारोबार शुरू करना है",
-    "पूरे भारत में ऑनलाइन हाथ से बनी मोमबत्तियाँ बेचनी हैं",
-    "भारत से दुबई को अल्फांसो आम का निर्यात करना है",
-    "वियतनाम से काजू का आयात करना है",
-  ],
   reading: "आपका अनुरोध देख रहे हैं…",
   planning: "आपकी रिपोर्ट तैयार हो रही है…",
   planningNote: "इसमें एक मिनट लग सकता है।",
@@ -369,33 +349,6 @@ const hi: Strings = {
   cannotShow: (message: string) =>
     `आपकी योजना मिल गई, पर हम उसे दिखा नहीं पाए (${message})। अगर आपने अभी KapexAI अपडेट किया है, तो ` +
     "बैकएंड वाली विंडो दोबारा चालू करें और फिर से योजना बनाएँ।",
-  howSteps: [
-    [
-      "अपना आइडिया बताइए",
-      "एक-दो वाक्य: आप क्या बनाते या बेचते हैं, और कहाँ बेचना है। कुछ साफ़ न हो, तो हम पूछ लेंगे।",
-    ],
-    [
-      "हम आपका रास्ता तय करते हैं",
-      "अपने शहर या पूरे भारत के लिए: रजिस्ट्रेशन, दाम और पहले ग्राहक। निर्यात या आयात के लिए हम UN Comtrade " +
-        "के आधिकारिक आँकड़े भी देखते हैं।",
-    ],
-    [
-      "आपको सलाह की रिपोर्ट मिलती है",
-      "हमारा आकलन, ज़रूरी आँकड़े, कदम-दर-कदम योजना और बड़े जोखिम। दूसरों को दिखाने के लिए PDF सेव करें।",
-    ],
-  ],
-  contentsTitle: "आपकी रिपोर्ट में क्या होगा",
-  contentsNote: "हर बार एक जैसा ढाँचा, ताकि आप अलग-अलग आइडिया की तुलना कर सकें।",
-  contents: [
-    ["हमारा आकलन", "आइडिया पर साफ़ राय, उसकी वजहें और सबसे बड़े जोखिम"],
-    ["बाज़ार आँकड़ों में", "निर्यात और आयात के लिए: व्यापार का मूल्य, बढ़त-घटत और आपके बाज़ार का हिस्सा, चार्ट में"],
-    ["आपकी कार्य योजना", "क्रम से कदम, हर कदम का पहला काम और कब पूरा मानें"],
-    ["रणनीतिक विश्लेषण", "SWOT जैसे ढाँचे, आपके आइडिया पर लागू"],
-    ["जिसकी पुष्टि नहीं हो पाई", "पैसा लगाने से पहले खुद जाँचने वाली बातें"],
-    ["स्रोत", "हर आँकड़ा, उसके स्रोत, अवधि और तारीख के साथ"],
-  ],
-  seeSample: "नमूना रिपोर्ट देखें",
-
   continue: "आगे बढ़ें",
   choose: "चुनें…",
   skipProduct: "इसे छोड़ें और व्यापार के आँकड़ों के बिना योजना बनाएँ (जैसे, अगर आप कोई सेवा देते हैं)",
@@ -431,8 +384,6 @@ const hi: Strings = {
   remake: "हिंदी में फिर से बनाइए",
 
   sampleBanner: "लेआउट दिखाने के लिए बनावटी आँकड़ों वाली नमूना योजना। यह असली व्यापार डेटा नहीं है।",
-  eyebrowSample: "नमूना सलाह रिपोर्ट",
-  eyebrowReport: "सलाह रिपोर्ट",
   savePdf: "PDF सेव करें",
   preparedFor: "किसके लिए",
   date: "तारीख",
@@ -625,9 +576,10 @@ const hi: Strings = {
         : `${list} भी इसे खूब बेचते हैं। एक सप्लायर साथ न दे तो आप दूसरे से खरीद सकते हैं।`,
     source: (source: string, product: string) => `स्रोत: ${source}, HS ${product}, जो आपके उत्पाद से बड़ी श्रेणी हो सकती है।`,
   },
-};
+} satisfies Partial<Strings>;
 
-export const STRINGS: Record<Lang, Strings> = { en, hi };
+/** Hindi falls back to English for words that have no Hindi yet. */
+export const STRINGS: Record<Lang, Strings> = { en, hi: { ...en, ...hi } };
 
 export function isLang(value: unknown): value is Lang {
   return value === "en" || value === "hi";

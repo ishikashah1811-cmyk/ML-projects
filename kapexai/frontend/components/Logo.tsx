@@ -1,22 +1,13 @@
-/** The KapexAI mark: a trade shield with arrows going out to every market. Same as app/icon.svg. */
+/**
+ * The KapexAI mark: a dashed orbit (the road around the world) round a marigold dot (you).
+ * Same as app/icon.svg. It does not move: the page keeps its motion for things that mean something.
+ */
 export function Logo({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="logo">
-      <rect width="64" height="64" rx="12" fill="#6666ff" />
-      <path
-        d="M32 12l16 6v12c0 10-7 17-16 21-9-4-16-11-16-21V18z"
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth="4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M29.5 28.5L22 21m0 0h7m-7 0v7M34.5 28.5L42 21m0 0h-7m7 0v7M29.5 33.5L22 41m0 0h7m-7 0v-7M34.5 33.5L42 41m0 0h-7m7 0v-7"
-        stroke="#ffffff"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        fill="none"
-      />
+      <circle cx="32" cy="32" r="31" fill="#16292d" />
+      <circle cx="32" cy="32" r="20" fill="none" stroke="#7fd8be" strokeWidth="3.6" strokeDasharray="7.5 6" />
+      <circle cx="32" cy="32" r="8.5" fill="#f2b866" />
     </svg>
   );
 }

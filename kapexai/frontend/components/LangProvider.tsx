@@ -2,7 +2,7 @@
 
 import { type ReactNode, createContext, useContext, useEffect, useState } from "react";
 
-import { type Lang, STRINGS, type Strings, isLang } from "@/lib/i18n";
+import { LANGS, type Lang, STRINGS, type Strings, isLang } from "@/lib/i18n";
 
 const KEY = "kapexai:lang";
 
@@ -21,7 +21,8 @@ export function LangProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(KEY);
-      if (isLang(saved)) setLangState(saved);
+      // A language that is switched off (Hindi, for now) is not restored.
+      if (isLang(saved) && LANGS.includes(saved)) setLangState(saved);
     } catch {
       // Storage blocked: English until the user picks.
     }

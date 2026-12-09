@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { errorMessage } from "../lib/api.ts";
-import { STRINGS } from "../lib/i18n.ts";
+import { LANGS, STRINGS } from "../lib/i18n.ts";
 import { forLine } from "../lib/intake.ts";
 import { askExample, displayFact, exactFact, longDate, percent, shortNumber, suggestedQuestions } from "../lib/plan.ts";
 import type { Fact, Plan, Understood } from "../lib/types.ts";
@@ -18,18 +18,21 @@ function leaves(value: unknown, path = ""): [string, string][] {
   return [];
 }
 
-test("every English string has a Hindi one, in Devanagari", () => {
-  const en = leaves(STRINGS.en);
-  const hi = new Map(leaves(STRINGS.hi));
-  assert.equal(hi.size, en.length);
-  // Words that are the same in both, or names: nothing else may be left in English.
-  const same = new Set([".country"]); // country names stay as Comtrade writes them, India aside
-  for (const [path] of en) {
-    assert.ok(hi.has(path), `missing in Hindi: ${path}`);
-    if (!same.has(path)) assert.match(hi.get(path)!, DEVANAGARI, `not translated: ${path}`);
-  }
+test("Hindi is paused: the website offers English only", () => {
+  assert.deepEqual(LANGS, ["en"]);
 });
 
+test("every Hindi string that exists is in Devanagari; the rest fall back to English", () => {
+  const en = new Map(leaves(STRINGS.en));
+  const hi = new Map(leaves(STRINGS.hi));
+  assert.equal(hi.size, en.size);
+  // Country names stay as Comtrade writes them, India aside.
+  const same = new Set([".country"]);
+  for (const [path, text] of hi) {
+    assert.ok(en.has(path), `only in Hindi: ${path}`);
+    if (text !== en.get(path) && !same.has(path)) assert.match(text, DEVANAGARI, `not translated: ${path}`);
+  }
+});
 test("numbers and dates in Hindi use the Indian system", () => {
   assert.equal(shortNumber(27006969, "hi"), "2.7 करोड़");
   assert.equal(shortNumber(950000, "hi"), "9,50,000");

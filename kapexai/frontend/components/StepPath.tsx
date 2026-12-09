@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { readySteps, stages } from "@/lib/plan";
+import { stepOrder } from "@/lib/stages";
 import type { Plan, Step } from "@/lib/types";
 import { FactText } from "./FactText";
 import { useLang } from "./LangProvider";
@@ -22,7 +23,7 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
   const groups = stages(plan.steps);
   const titles = new Map(plan.steps.map((s) => [s.id, s.title]));
   const ready = readySteps(plan.steps, done);
-  const next = plan.steps.find((s) => ready.has(s.id));
+  const next = stepOrder(plan).find((s) => ready.has(s.id));
   const allOpen = open.size === plan.steps.length;
   let n = 0;
 

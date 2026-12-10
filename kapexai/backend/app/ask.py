@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.draft import DATA_RULE
 from app.generator import describe_changes
 from app.language import WRITE_IN, Language, tr
-from app.llm import LLM, BadOutputError, RefusalError, settings_from_env
+from app.llm import LLM, BadOutputError, LLMError, RefusalError, settings_from_env
 from app.reader import DECLINED_REASON
 from app.schemas import VERDICT_LABELS, Plan
 from app.verifier import FEEDBACK_LIMIT, VerificationReport, keep_sentences
@@ -42,8 +42,8 @@ exports are not a whole sector's, and exports to all countries do not show how o
 other trend, such as whether one market is growing when only the total has two years, say \
 that the sourced data does not show it.
 - Never write a digit, a percentage, an amount or a count in words like "million" or "lakh" \
-yourself, not even in names or codes (B2B, B2C and D2C are fine). A sentence that does is \
-deleted before the user sees it.
+yourself, not even in names, codes or step numbers (name a step by its title; B2B, B2C and \
+D2C are fine). A sentence that does is deleted before the user sees it.
 - If the question needs a number you do not have, such as a price, a duty rate, a freight \
 cost, a fee, a processing time or a deadline, say it is not in the sourced data and where \
 the user can check it, such as the agency's official website. Do not guess it, not even in \
@@ -169,6 +169,12 @@ class FollowUp:
             except BadOutputError as e:
                 feedback = str(e)
                 continue
+            except LLMError as e:
+                if not best:
+                    raise
+                # Asking again failed (often a rate limit): the checked first answer stands.
+                log.warning("asking again failed, so the checked answer is kept: %s", e)
+                break
             if not draft.in_scope:
                 kept = keep_sentences(draft.answer, plan.facts, "answer", VerificationReport())
                 return Reply(status="out_of_scope", answer=kept or tr(OFF_TOPIC, lang))

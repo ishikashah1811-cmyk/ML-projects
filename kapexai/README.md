@@ -121,7 +121,7 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - It also asks once more when the verifier had to drop sentences or steps, quoting them, and keeps the plan that lost less. If that second call fails, the first plan is kept.
    - Plans with trade figures say which HS code the figures cover, since it can be broader than the user's product.
    - If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
-7. **Follow-up questions** (`app/ask.py`): `POST /ask` answers a question about a plan from its steps and facts, under the same checks as the plan (no unsourced times or fees, figures told as labelled, no rule for every case). It also gets the list of changes between years that the data really holds, so "is the UAE growing?" is not answered from the all-countries total when the UAE has only one year. The answer goes through the same sentence check, so it can only quote sourced numbers; off-topic questions are declined.
+7. **Follow-up questions** (`app/ask.py`): `POST /ask` answers a question about a plan from its steps and facts, under the same checks as the plan (no unsourced times or fees, figures told as labelled, no rule for every case). It also gets the list of changes between years that the data really holds, so "is the UAE growing?" is not answered from the all-countries total when the UAE has only one year. The answer goes through the same sentence check, so it can only quote sourced numbers; if the check drops part of it, the model is asked once more, and if that second call fails (a rate limit, say), the checked first answer is kept. Off-topic questions are declined.
 
 ## Layout
 

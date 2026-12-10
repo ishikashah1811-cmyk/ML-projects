@@ -83,6 +83,13 @@ def test_api_failure_is_raised():
         ask(LLMError("no key"))
 
 
+def test_a_failed_second_try_keeps_the_checked_answer():
+    # The first answer lost a sentence; asking again hit the rate limit.
+    reply, llm = ask(answer("Apply on the DGFT portal. It takes 2 days."), LLMError("rate limit"))
+    assert (reply.status, reply.answer) == ("answered", "Apply on the DGFT portal.")
+    assert len(llm.prompts) == 2
+
+
 def test_prompt_carries_the_plan_facts_history_and_question():
     history = [Turn(question="What first?", answer="Get your exporter code.")]
     prompt = build_prompt(PLAN, "Which documents?", history)

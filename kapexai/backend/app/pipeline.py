@@ -162,7 +162,7 @@ class PlanPipeline:
             try:
                 draft = self.generator.generate(intent, facts, gaps, feedback)
                 plan, report = verify(draft, facts, query=query, gaps=gaps, direction=intent.direction,
-                                      language=language)
+                                      language=language, services=intent.product_kind == "service")
             except RefusalError as e:
                 if best is not None:
                     break

@@ -388,7 +388,7 @@ def test_a_call_that_cites_no_fact_is_dropped():
 
 
 def test_a_call_whose_only_fact_was_dropped_is_dropped():
-    a = assessment(headline="Promising: margins are 40%.", reasons=["Demand is strong."])
+    a = assessment(headline="Promising: margins are 40%.", reasons=["Buyers like brass ornaments."])
     plan, report = run(draft(assessment=a))
     assert plan.assessment is None
     assert [i.where for i in report.lost] == ["assessment headline", "assessment"]

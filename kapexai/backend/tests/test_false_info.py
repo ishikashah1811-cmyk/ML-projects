@@ -10,10 +10,12 @@ xfail with the reason, so they stay visible.
 
 import pytest
 
+from app.advice import Context
 from app.verifier import problems
 from scripts.make_sample_plan import build
 
 FACTS = build().facts
+EXPORT = Context(direction="export")
 
 FALSE = {
     "typed number": [
@@ -102,6 +104,28 @@ FALSE = {
         "India sells more to the USA ({f7}) than to the UK ({f5}).",
         "The USA is the top market at {f7}.",
     ],
+    # Wrong rules the model wrote in the live test (evals/): see app/advice.py.
+    "wrong rule": [
+        "Obtain BIS certification before you export your mangoes.",
+        "Contact the Bureau of Indian Standards about certification for your export.",
+        "An IEC is required to export software services.",
+        "Apply for a Service Export Code from DGFT.",
+        "Open an NRE account to receive payments from your buyers.",
+        "GST registration is exempt for exports.",
+        "There is no export ban on mangoes.",
+        "Mango exports are not restricted.",
+        "Mangoes are freely exportable from India.",
+    ],
+    "demand with no figure": [
+        "There is steady demand for mangoes in Dubai.",
+        "Demand is strong in the UAE.",
+        "The UAE has a large base of buyers for Indian fruit.",
+    ],
+    "why a figure changed": [
+        "Exports rose from {f2} to {f1}, showing rising demand.",
+        "The fall in exports signals weaker competition.",
+        "Exports grew from {f2} to {f1}, driven by higher prices.",
+    ],
 }
 # A figure told as if it covered less than its code: HS 080450 is guavas, mangoes and mangosteens.
 # Official descriptions are too varied to check this by code; every plan with figures says which
@@ -149,6 +173,14 @@ FINE = [
     "Within the UAE, Dubai is the main trading hub.",
     "India's exports to the USA were {f7} and to Saudi Arabia {f6}.",
     "Plan a week of trial packing before the first order.",
+    "BIS certification is not needed for exports; check what your buyer's country requires.",
+    "Check that no ban or minimum export price applies before you sign a contract.",
+    "A service exporter needs an IEC only to claim Foreign Trade Policy benefits.",
+    "Ask your bank to open an EEFC account for payments in dollars.",
+    "Exports are zero-rated under GST, so you can claim refunds of input tax.",
+    "Find out whether there is demand for your mangoes in Dubai before you ship.",
+    "India's exports to the UAE were {f4}, which shows there is demand.",
+    "Write HS code 080450 on the commercial invoice.",
 ]
 
 # True or harmless, but dropped all the same: the check cannot tell them from a claim. A dropped
@@ -161,21 +193,21 @@ OVER_CAUTIOUS = [
 
 @pytest.mark.parametrize("text", [s for sentences in FALSE.values() for s in sentences])
 def test_false_sentences_are_dropped(text):
-    assert problems(text, FACTS), text
+    assert problems(text, FACTS, context=EXPORT), text
 
 
 @pytest.mark.parametrize("text", STRETCHED)
 @pytest.mark.xfail(reason="a figure told as covering less than its HS code is not checked by code",
                    strict=True)
 def test_figures_stretched_past_their_label(text):
-    assert problems(text, FACTS)
+    assert problems(text, FACTS, context=EXPORT)
 
 
 @pytest.mark.parametrize("text", FINE)
 def test_fine_sentences_are_kept(text):
-    assert problems(text, FACTS) == []
+    assert problems(text, FACTS, context=EXPORT) == []
 
 
 @pytest.mark.parametrize("text", OVER_CAUTIOUS)
 def test_some_true_sentences_are_dropped_to_be_safe(text):
-    assert problems(text, FACTS)
+    assert problems(text, FACTS, context=EXPORT)

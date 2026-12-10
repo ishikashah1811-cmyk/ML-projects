@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.advice import PROMPT_RULES, Context
 from app.draft import DATA_RULE
 from app.generator import describe_changes
 from app.language import WRITE_IN, Language, tr
@@ -43,7 +44,8 @@ other trend, such as whether one market is growing when only the total has two y
 that the sourced data does not show it.
 - Never write a digit, a percentage, an amount or a count in words like "million" or "lakh" \
 yourself, not even in names, codes or step numbers (name a step by its title; B2B, B2C and \
-D2C are fine). A sentence that does is deleted before the user sees it.
+D2C are fine), and never spell a code out digit by digit. The one number you may type is \
+the HS code in the facts' labels. A sentence that does is deleted before the user sees it.
 - If the question needs a number you do not have, such as a price, a duty rate, a freight \
 cost, a fee, a processing time or a deadline, say it is not in the sourced data and where \
 the user can check it, such as the agency's official website. Do not guess it, not even in \
@@ -58,7 +60,9 @@ you can help with.
 
 You give business and trade guidance, not tax, customs or legal advice. Call something \
 required only when you are sure this business needs it by law; when it depends, or is \
-optional, say so. Say when to confirm something with a professional."""
+optional, say so. Say when to confirm something with a professional.
+
+""" + PROMPT_RULES
 
 LOST_FEEDBACK = (
     "The number check deleted these sentences from your answer:\n{lost}\n"
@@ -175,11 +179,12 @@ class FollowUp:
                 # Asking again failed (often a rate limit): the checked first answer stands.
                 log.warning("asking again failed, so the checked answer is kept: %s", e)
                 break
+            context = Context(direction=plan.direction)
             if not draft.in_scope:
-                kept = keep_sentences(draft.answer, plan.facts, "answer", VerificationReport())
+                kept = keep_sentences(draft.answer, plan.facts, "answer", VerificationReport(), context=context)
                 return Reply(status="out_of_scope", answer=kept or tr(OFF_TOPIC, lang))
             report = VerificationReport()
-            answer = keep_sentences(draft.answer, plan.facts, "answer", report)
+            answer = keep_sentences(draft.answer, plan.facts, "answer", report, context=context)
             if answer and not report.lost:
                 return Reply(status="answered", answer=answer)
             if len(answer) > len(best):

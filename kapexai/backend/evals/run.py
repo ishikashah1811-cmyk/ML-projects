@@ -228,7 +228,7 @@ def summary(results: dict) -> str:
     lines = [f"{len(results)} ideas: " + ", ".join(f"{n} {k}" for k, n in outcomes.items()),
              f"parts dropped by the checks: {dropped}"]
     for key, r in results.items():
-        flag = "MISS " if r["misses"] else "ok   "
+        flag = "FAIL " if r["outcome"] == "failed" else "MISS " if r["misses"] else "ok   "
         lines.append(f"  {flag}{key}: {r['outcome']}, {len(r.get('dropped', []))} dropped, {r['seconds']} s"
                      + (f"  <- {'; '.join(r['misses'])}" if r["misses"] else ""))
     return "\n".join(lines)

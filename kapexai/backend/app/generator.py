@@ -10,6 +10,7 @@ cite them as {fact_id} placeholders. The verifier enforces that afterwards.
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
+from app.advice import PROMPT_RULES
 from app.draft import ActionPathDraft, PlanDraft
 from app.language import WRITE_IN
 from app.llm import DEFAULT_MODEL, LLM, ClaudeLLM
@@ -43,7 +44,8 @@ sourced value, unit and year, so write sentences where that reads naturally, wit
 of your own and no "last year": "Exports to the UAE were {f3}."
 - Never write a digit, a percentage, an amount or a count in words like "million" or \
 "lakh" yourself, not even in names or codes (write "the ISO food safety standard", not its \
-number). B2B, B2C and D2C are fine. \
+number), and never spell a code out digit by digit. The one number you may type is the \
+product's HS code exactly as <understood_as> gives it. B2B, B2C and D2C are fine. \
 A sentence that does is deleted before the user sees it.
 - Fees, processing times, deadlines and duty rates count as numbers, even in words ("a few \
 weeks", "free", "duty-free"): never state them; say where the user can check them.
@@ -68,7 +70,10 @@ is deleted. A fall is worth saying plainly; it is part of an honest call. Call a
 growing or shrinking only when <changes> shows it for that market.
 - The figures cover the whole product code named in each label, which can be broader \
 than the user's product (a variety, a grade or a brand). When it is broader, say so \
-once, in words, where the figures are first used.
+once, in words, where the figures are first used, and never call a figure by the user's \
+product: "India's exports of milled rice of all kinds, basmati included, to Saudi Arabia \
+were {f4}", not "India exported basmati rice worth {f4}"; "statuettes and ornaments of \
+base metal", not "brass statues".
 
 How to write:
 - Talk to the user as "you", like a trade adviser who has done this before: plain words, \
@@ -114,7 +119,8 @@ condition; for hard, say what would change the call; for unclear, say what to fi
   - For export and import, a call other than unclear must rest on the facts, not on general \
 knowledge: cite at least one fact in the headline or a reason, or the assessment is \
 deleted. For local and national there are no figures: make the call from what you know of \
-businesses like this one, say what it depends on, and do not claim numbers. Do not be \
+businesses like this one, say what it depends on, and do not claim numbers or that \
+demand exists. Do not be \
 upbeat for its own sake; if the facts point to a small or shrinking market, say so.
 - steps: five to eight, in the order the user should do them. Use depends_on for steps \
 that cannot start until another is done. Each step has:
@@ -132,7 +138,8 @@ Importer-Exporter Code."
 - Titles and needs have no numbers and no placeholders.
 - You give business and trade guidance, not tax, customs or legal advice. Tell the user \
 when to confirm something with a professional rather than stating exact duties or rules.
-"""
+
+""" + PROMPT_RULES + "\n"
 
 
 class DraftGenerator(Protocol):

@@ -71,7 +71,9 @@ const en = {
   seeSample: "See a sample road",
 
   // my roads: plans kept in this browser
-  roadsNote: "The plans you make are kept in this browser only, so you can come back to them. Nothing is sent anywhere.",
+  roadsNote:
+    "Your plans are saved in this browser only, so you can come back to them. The server keeps no copy, though " +
+    "making a plan or asking a question sends your words to it and to the AI service it uses.",
   roadsEmpty: "No roads yet. Make a plan and it will be kept here.",
   open: "Open",
   remove: "Remove",

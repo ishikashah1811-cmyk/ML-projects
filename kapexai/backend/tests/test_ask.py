@@ -1,7 +1,15 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ask import NO_ANSWER, OFF_TOPIC, AnswerDraft, FollowUp, Turn, build_prompt
+from app.ask import (
+    NO_ANSWER,
+    OFF_TOPIC,
+    THIN_ANSWER,
+    AnswerDraft,
+    FollowUp,
+    Turn,
+    build_prompt,
+)
 from app.llm import BadOutputError, LLMError, RefusalError
 from app.main import app, get_follow_up
 from app.reader import DECLINED_REASON
@@ -52,7 +60,8 @@ def test_typed_numbers_are_dropped_and_asked_for_again():
 def test_unknown_facts_are_dropped():
     reply, _ = ask(answer("Duty is {f99}. Check with your clearing agent."),
                    answer("Check with your clearing agent. Duty is {f77}."))
-    assert (reply.status, reply.answer) == ("answered", "Check with your clearing agent.")
+    assert reply.status == "answered"
+    assert reply.answer == f"{THIN_ANSWER} Check with your clearing agent."
 
 
 def test_nothing_left_is_no_answer():
@@ -76,6 +85,19 @@ def test_refusal_is_out_of_scope():
 def test_bad_output_is_retried():
     reply, llm = ask(BadOutputError("cut off"), answer("Start with step two."))
     assert reply.status == "answered" and "cut off" in llm.prompts[1]
+
+
+def test_an_answer_cut_down_to_a_pointer_says_why_it_is_short():
+    cut = answer("Japan asks for a certificate that takes ten days. Confirm the list with a customs broker.")
+    reply, _ = ask(cut, cut)
+    assert reply.status == "answered"
+    assert reply.answer.startswith("I can't answer that reliably")
+    assert reply.answer.endswith("Confirm the list with a customs broker.")
+
+
+def test_a_pointer_the_model_chose_is_left_alone():
+    reply, _ = ask(answer("Check the current fee on the DGFT website."))
+    assert reply.answer == "Check the current fee on the DGFT website."
 
 
 def test_api_failure_is_raised():

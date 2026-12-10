@@ -7,6 +7,7 @@ of the answer, the LLM is asked once more, with the reasons.
 """
 
 import logging
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,7 +19,12 @@ from app.language import WRITE_IN, Language, tr
 from app.llm import LLM, BadOutputError, LLMError, RefusalError, settings_from_env
 from app.reader import DECLINED_REASON
 from app.schemas import VERDICT_LABELS, Plan
-from app.verifier import FEEDBACK_LIMIT, VerificationReport, keep_sentences
+from app.verifier import (
+    FEEDBACK_LIMIT,
+    SENTENCE_END_RE,
+    VerificationReport,
+    keep_sentences,
+)
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +33,19 @@ NO_ANSWER = (
     "or check the list of what we could not verify."
 )
 OFF_TOPIC = "I can only answer questions about this plan and your business or trade."
+# When the check leaves only "confirm it with ...", the user is told why the answer is short.
+THIN_ANSWER = "I can't answer that reliably from what this plan has checked, so I left out what I could not check."
+POINTER_RE = re.compile(
+    r"^\W*(?:please\s+|you\s+should\s+|it\s+is\s+(?:wise|best|advisable)\s+to\s+)?"
+    r"(?:confirm|check|verify|ask|contact|consult|see|look\s+up|refer\s+to)\b",
+    re.IGNORECASE,
+)
+
+
+def only_pointers(answer: str) -> bool:
+    """True when every sentence only sends the user elsewhere."""
+    sentences = [s for s in SENTENCE_END_RE.split(answer.strip()) if s]
+    return bool(sentences) and all(POINTER_RE.match(s) for s in sentences)
 
 SYSTEM_PROMPT = """\
 You are KapexAI, a trade adviser for small businesses and first-time traders. You made the \
@@ -192,6 +211,8 @@ class FollowUp:
             feedback = LOST_FEEDBACK.format(lost=report.summary(report.lost, FEEDBACK_LIMIT))
         if not best:
             return Reply(status="no_answer", answer=tr(NO_ANSWER, lang))
+        if only_pointers(best):
+            return Reply(status="answered", answer=f"{tr(THIN_ANSWER, lang)} {best}")
         return Reply(status="answered", answer=best)
 
 

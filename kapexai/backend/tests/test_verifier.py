@@ -70,6 +70,16 @@ def test_typed_numbers_are_caught(text):
     ("Mangoes enter the UAE duty-free.", "price", "duty-free"),
     ("The board charges a nominal fee.", "price", "nominal fee"),
     ("There are no fees to apply.", "price", "no fees"),
+    ("Customs clearance usually happens within hours.", "time", "within hours"),
+    ("The RCMC is issued the same day you apply.", "time", "issued the same day"),
+    ("You can get the IEC overnight.", "time", "get the IEC overnight"),
+    ("Your registration is approved within days.", "time", "approved within days"),
+    ("Fresh mangoes attract no customs duty in the UAE.", "price", "no customs duty"),
+    ("The GST rate on fresh mangoes is nil.", "price", "nil"),
+    ("The IEC is cheap to get.", "price", "is cheap"),
+    ("IEC costs five hundred rupees.", "number", "hundred"),
+    ("Penalties can reach ten times the unpaid duty.", "number", "ten times the"),
+    ("Air freight costs twice as much as sea freight.", "number", "twice as"),
 ])
 def test_times_and_prices_in_words_are_caught(text, kind, words):
     assert problems(text, FACTS) == [f"{kind} not backed by a fact ('{words}')"]
@@ -80,6 +90,9 @@ def test_times_and_prices_in_words_are_caught(text, kind, words):
     "Ship within days of harvest.", "Use the India-UAE free trade agreement.",
     "Offer a free sample to new buyers.", "Feel free to ask the board.", "Apply well before the season.",
     "Keep your costs low.", "Check the current fee on the DGFT website.",
+    "Reply to buyer enquiries the same day.", "File a nil return if you had no sales that month.",
+    "Call the importer three times before you give up.", "Get fruit to Dubai within days of picking.",
+    "Choose affordable packaging.",
 ])
 def test_instructions_without_a_time_or_price_pass(text):
     assert problems(text, FACTS) == []
@@ -99,6 +112,10 @@ def test_a_year_is_backed_by_a_cited_figure_for_that_year():
     ("These IDs are needed for any export activity.", "needed for any"),
     ("All food exporters must register with APEDA.", "All food exporters must"),
     ("Every business needs GST registration.", "Every business needs"),
+    ("No exporter can ship without an RCMC.", "No exporter can"),
+    ("You always need a letter of credit to export.", "always need"),
+    ("Mangoes must be given hot-water treatment before export to all countries.",
+     "must be given hot-water treatment before export to all countries"),
 ])
 def test_rules_stated_for_every_case_are_caught(text, words):
     assert problems(text, FACTS) == [
@@ -108,6 +125,7 @@ def test_rules_stated_for_every_case_are_caught(text, words):
 @pytest.mark.parametrize("text", [
     "You need an IEC to export goods from India.", "Get all the documents your buyer needs.",
     "List all costs for each tiffin.", "Check whether your product needs BIS certification.",
+    "You must label each carton.", "Always check the rules for your product.",
 ])
 def test_rules_for_this_business_pass(text):
     assert problems(text, FACTS) == []

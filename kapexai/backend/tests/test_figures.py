@@ -1,6 +1,6 @@
 import pytest
 
-from app.figures import misdescribed, named_partners
+from app.figures import misdescribed, misranked, named_partners
 from app.schemas import Fact
 from app.verifier import problems
 
@@ -76,3 +76,59 @@ def test_country_names_and_their_other_names():
     assert named_partners("Sell to the U.S. and Britain", partners) == {"USA", "United Kingdom"}
     assert named_partners("Ask us about Vietnamese buyers", partners) == {"Viet Nam"}
     assert named_partners("A warehouse in Abu Dhabi", partners) == {"United Arab Emirates"}
+
+
+# ---------- rankings and comparisons ----------
+
+MARKETS = {
+    "f1": fact("f1", "all countries", value=60e6),
+    "f4": fact("f4", "United Arab Emirates", value=21e6),
+    "f5": fact("f5", "United Kingdom", value=9.5e6),
+    "f7": fact("f7", "USA", value=8.1e6),
+    "f8": fact("f8", "Netherlands", value=3e6),
+    "f9": fact("f9", "USA", period="2024", value=30e6),  # another year: not compared with 2025
+}
+
+
+@pytest.mark.parametrize("text", [
+    "The UAE, at {f4}, is the biggest of the markets listed.",
+    "India's exports to the UAE were {f4}, the most of any market listed.",
+    "The top markets are the UAE ({f4}) and the UK ({f5}).",
+    "India sold more to the UK ({f5}) than to the USA ({f7}).",
+    "The USA took {f7}, less than the UK's {f5}.",
+    "The Netherlands is the smallest of these markets, at {f8}.",
+    "Exports to the UK were {f5} and to the UAE {f4}; plan for more than one market.",
+    "Most of India's exports of these fruits go to a few markets; the UK took {f5}.",
+    "Sell to the UAE first: exports there were {f4}, and Dubai is the main trading hub.",
+])
+def test_rankings_the_figures_show_pass(text):
+    assert misranked(text, MARKETS) is None
+    assert problems(text, MARKETS) == []
+
+
+@pytest.mark.parametrize("text, words", [
+    ("The UK is the biggest buyer of these fruits, at {f5}.", "biggest"),
+    ("The Netherlands is India's largest market here, at {f8}.", "largest"),
+    ("The USA is the top market at {f7}.", "top"),
+    ("The UK ({f5}) and the USA ({f7}) are the leading markets.", "leading"),
+    ("The UK is the smallest market, at {f5}.", "smallest"),
+])
+def test_a_ranking_the_figures_do_not_show_is_caught(text, words):
+    why = misranked(text, MARKETS)
+    assert why.startswith(f"says '{words}', but in the figures")
+    assert problems(text, MARKETS) == [why]
+
+
+@pytest.mark.parametrize("text", [
+    "India sells more to the USA ({f7}) than to the UK ({f5}).",
+    "Exports to the Netherlands were higher, at {f8}, than to the UAE at {f4}.",
+    "The UAE bought {f4}, less than the UK's {f5}.",
+])
+def test_a_comparison_the_figures_do_not_show_is_caught(text):
+    assert misranked(text, MARKETS).startswith("says '")
+
+
+def test_figures_of_other_years_or_kinds_are_not_ranked_together():
+    # f9 is the USA in 2024: bigger than the UAE in 2025, but not the same kind of figure.
+    assert misranked("The USA was the biggest market in 2024, at {f9}.", MARKETS) is None
+    assert misranked("Exports to all countries were {f1}, the biggest figure here.", MARKETS) is None

@@ -55,13 +55,13 @@ from app.schemas import (
     extract_fact_ids,
 )
 from app.language import DEFAULT_LANGUAGE, Language, tr
-from app.figures import misdescribed
+from app.figures import misdescribed, misranked
 from app.trends import contradiction
 
 UNSOURCED_NUMBER_RE = re.compile(
     # \d also matches Devanagari digits. The Hindi amount words have no \b: Python's \b does not
     # see Devanagari vowel signs as word characters. ("अरब", a billion, also means Arab: not listed.)
-    r"\d|%|\b(?:per\s?cent|percent|thousands?|millions?|billions?|trillions?|lakhs?|crores?)\b"
+    r"\d|%|\b(?:per\s?cent|percent|hundreds?|thousands?|millions?|billions?|trillions?|lakhs?|crores?)\b"
     # Nukta letters can be one code point or two, so both spellings are matched.
     r"|ह(?:ज\u093c?|\u095b)ार|लाख|करो(?:ड\u093c?|\u095c)|प्रतिशत|(?:फ\u093c?|\u095e)ीसदी",
     re.IGNORECASE,
@@ -78,7 +78,20 @@ UNSOURCED_TIME_RE = re.compile(
     rf"(?:\s*(?:-|or|to)\s*(?:{_NUMBER_WORDS}))?(?:\s+more)?\s+(?:working\s+|business\s+|calendar\s+|full\s+)?"
     r"(?:minutes?|hours?|days?|weeks?|fortnights?|months?|quarters?|years?)\b"
     r"|\b(?:within|takes?|took|taking|in|for|up\s+to)\s+(?:about\s+|around\s+|roughly\s+|only\s+|just\s+|under\s+)?"
-    r"(?:a|an|one)\s+(?:hour|day|week|fortnight|month|year)\b",
+    r"(?:a|an|one)\s+(?:hour|day|week|fortnight|month|year)\b"
+    r"|\bwithin\s+(?:minutes|hours)\b"
+    # How fast an agency or a shipment moves is a claim; "reply the same day" and "get fruit to
+    # Dubai within days of picking" are instructions, so only after these verbs.
+    r"|\b(?:issued|approved|granted|processed|cleared|allotted|generated|delivered|ready|arrives?|happens?)\b"
+    r"[^.;:]{0,40}?\b(?:the\s+same\s+day|the\s+next\s+day|overnight|instantly|immediately|at\s+once|"
+    r"within\s+(?:days|weeks|months))\b"
+    r"|\b(?:get|gets|receive|receives)\b[^.;:]{0,40}?\b(?:overnight|instantly|the\s+same\s+day)\b",
+    re.IGNORECASE,
+)
+# "Ten times the duty", "twice as much": a multiple is a number too. "Call three times" is not.
+MULTIPLE_RE = re.compile(
+    rf"\b(?:{_NUMBER_WORDS}|a\s+hundred|hundred)\s+times\s+(?:the|as|more|higher|bigger|larger|over|what|that)\b"
+    r"|\btwice\s+(?:the|as|what|that)\b",
     re.IGNORECASE,
 )
 UNSOURCED_PRICE_RE = re.compile(
@@ -86,7 +99,11 @@ UNSOURCED_PRICE_RE = re.compile(
     r"|\b(?:for|is|are|it's|completely|totally)\s+free\b(?![\s-]+(?:trade|zone|sample))"
     r"|\bat\s+no\s+(?:extra\s+)?(?:cost|charge)\b|\bno\s+(?:fees?|charges?)\b|\bcosts?\s+nothing\b"
     r"|\bzero\s+(?:fees?|cost|duty|duties|tariffs?|tax)\b|\b(?:duty|tax|tariff)[-\s]free\b"
-    r"|\b(?:small|low|nominal|minimal)\s+(?:fees?|charges?)\b",
+    r"|\b(?:small|low|nominal|minimal)\s+(?:fees?|charges?)\b"
+    r"|\bno\s+(?:customs\s+|import\s+|export\s+|basic\s+)?(?:duty|duties|tariffs?|tax|taxes|gst)\b"
+    # "Nil" is a rate; a "nil return" is a GST filing, an instruction.
+    r"|\bnil\b(?!\s+returns?\b)"
+    r"|\b(?:is|are)\s+(?:very\s+|quite\s+|fairly\s+)?(?:cheap|inexpensive|low[-\s]cost)\b",
     re.IGNORECASE,
 )
 # A rule stated for every case: "an IEC is mandatory for any export", "all importers must
@@ -95,7 +112,12 @@ UNSOURCED_PRICE_RE = re.compile(
 UNIVERSAL_RULE_RE = re.compile(
     r"\b(?:mandatory|compulsory|required|needed|necessary|obligatory)\s+(?:for|in|on)\s+(?:any|all|every)\b"
     r"|\b(?:any|all|every)\s+(?:\w+\s+){0,2}?(?:exports?|imports?|exporters?|importers?|business(?:es)?|"
-    r"sellers?|shipments?|traders?)\s+(?:must|needs?|requires?)\b",
+    r"sellers?|shipments?|traders?)\s+(?:must|needs?|requires?)\b"
+    r"|\bno\s+(?:\w+\s+){0,2}?(?:exporters?|importers?|business(?:es)?|sellers?|shipments?|traders?|one)\s+"
+    r"(?:can|may|is\s+allowed\s+to)\b"
+    r"|\balways\s+(?:need|needs|require|requires|have\s+to|has\s+to)\b|\bmust\s+always\b"
+    r"|\b(?:must|mandatory|compulsory|required)\b[^.;:]{0,60}?\b(?:to|for|in)\s+(?:all|every|any)\s+"
+    r"(?:countries|country|markets?|destinations?)\b",
     re.IGNORECASE,
 )
 YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
@@ -187,7 +209,7 @@ def problems(text: str, facts: Mapping[str, Fact], *, placeholders_allowed: bool
     # A year is backed when a figure the sentence cites is for that year: "{f1} in 2025".
     periods = {facts[i].data_period for i in ids if i in facts}
     counted = YEAR_RE.sub(lambda m: " " if m.group(0) in periods else m.group(0), bare)
-    if m := UNSOURCED_NUMBER_RE.search(BUSINESS_MODEL_RE.sub(" ", counted)):
+    if m := UNSOURCED_NUMBER_RE.search(BUSINESS_MODEL_RE.sub(" ", counted)) or MULTIPLE_RE.search(bare):
         reasons.append(f"number not backed by a fact ('{m.group(0)}')")
     elif m := UNSOURCED_TIME_RE.search(bare):
         reasons.append(f"time not backed by a fact ('{m.group(0)}')")
@@ -198,7 +220,8 @@ def problems(text: str, facts: Mapping[str, Fact], *, placeholders_allowed: bool
                        "so say who needs it")
     if "{" in bare or "}" in bare:
         reasons.append("malformed placeholder")
-    if not reasons and ids and (wrong := contradiction(bare, ids, facts) or misdescribed(bare, ids, facts)):
+    if not reasons and ids and (wrong := contradiction(bare, ids, facts) or misdescribed(bare, ids, facts)
+                                or misranked(text, facts)):
         reasons.append(wrong)
     return reasons
 

@@ -44,6 +44,46 @@ export function splitFacts(text: string, facts: Record<string, Fact>): Segment[]
   return out;
 }
 
+/** Longest product-group note shown beside a figure; the full name is in its tooltip. */
+const SCOPE_LIMIT = 70;
+/** Plans made before the product_name tag: "Value of India's exports of rice (HS 100630) to …". */
+const LABEL_PRODUCT_RE = /'s (?:export|import)s of (.+) \(HS \d{4,}\)/;
+
+export interface Scope {
+  /** The product code: one note per code in a text. */
+  code: string;
+  short: string;
+  full: string;
+}
+
+/**
+ * What a trade figure counts, in the tariff's own words: "rice: semi-milled or wholly milled, …".
+ * Shown beside the figure so a sentence cannot make it sound narrower (basmati) or wider than it is.
+ */
+export function factScope(fact: Fact): Scope | null {
+  const code = fact.tags?.product;
+  const name = (fact.tags?.product_name ?? fact.label.match(LABEL_PRODUCT_RE)?.[1] ?? "").trim();
+  if (!code || !name) return null;
+  const words = /^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
+  // The tariff's "Rice; semi-milled …" reads as "rice: semi-milled …".
+  const full = words.replace(/\s*;\s*/, ": ").replace(/\s*;\s*/g, ", ");
+  if (full.length <= SCOPE_LIMIT) return { code, short: full, full };
+  const cut = full.slice(0, SCOPE_LIMIT + 1);
+  const end = cut.lastIndexOf(" ");
+  return { code, short: `${(end > 0 ? cut.slice(0, end) : cut).replace(/[\s,]+$/, "")}…`, full };
+}
+
+/** The note for each segment: the first figure of each product group in a text gets one. */
+export function scopeNotes(segments: Segment[]): (Scope | null)[] {
+  const noted = new Set<string>();
+  return segments.map((segment) => {
+    const scope = segment.kind === "fact" && segment.fact ? factScope(segment.fact) : null;
+    if (!scope || noted.has(scope.code)) return null;
+    noted.add(scope.code);
+    return scope;
+  });
+}
+
 const exacts = formatter((lang) => new Intl.NumberFormat(NUMBER_LOCALE[lang], { maximumFractionDigits: 2 }));
 const shorts = formatter(
   (lang) =>

@@ -137,8 +137,9 @@ class ComtradeFetcher:
         rows = by_year[year]
 
         focus = query.focus_partner
+        # product_name: the page shows beside each figure what product group it counts.
         common = {"source": "comtrade", "reporter": query.reporter.name, "flow": query.flow,
-                  "product": query.product.code}
+                  "product": query.product.code, "product_name": desc}
 
         def add(row: dict, key: str, label: str, unit: str, period: int, partner: str) -> None:
             value = _number(row, key)

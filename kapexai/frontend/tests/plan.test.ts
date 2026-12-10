@@ -8,12 +8,14 @@ import {
   day,
   displayFact,
   exactFact,
+  factScope,
   longDate,
   market,
   normalizePlan,
   percent,
   planKey,
   readySteps,
+  scopeNotes,
   shortNumber,
   sourceNumbers,
   splitFacts,
@@ -60,6 +62,50 @@ test("splitFacts keeps text and facts in order", () => {
     { kind: "fact", id: "f2", fact: FACTS.f2 },
     { kind: "text", text: "." },
   ]);
+});
+
+const RICE = { product: "100630", product_name: "Rice; semi-milled or wholly milled, whether or not polished or glazed" };
+
+test("factScope gives the product group a figure counts, in the tariff's words", () => {
+  assert.deepEqual(factScope(fact("r", 5, "USD", "2024", RICE)), {
+    code: "100630",
+    short: "rice: semi-milled or wholly milled, whether or not polished or glazed",
+    full: "rice: semi-milled or wholly milled, whether or not polished or glazed",
+  });
+  assert.equal(factScope(fact("x", 5)), null); // not a trade figure
+});
+
+test("factScope shortens a long name at a word, keeping the full one", () => {
+  const name =
+    "Crustaceans; frozen, shrimps and prawns, excluding cold-water varieties, in shell or not; smoked, cooked or not";
+  const scope = factScope(fact("s", 5, "USD", "2024", { product: "030617", product_name: name }))!;
+  assert.equal(scope.short, "crustaceans: frozen, shrimps and prawns, excluding cold-water…");
+  assert.ok(scope.short.length <= 71);
+  assert.equal(
+    scope.full,
+    "crustaceans: frozen, shrimps and prawns, excluding cold-water varieties, in shell or not, smoked, cooked or not",
+  );
+});
+
+test("factScope reads plans made before the product_name tag from the label", () => {
+  const old = {
+    ...fact("o", 5, "USD", "2024", { product: "830629" }),
+    label: "Value of India's exports of statuettes and other ornaments; of base metal (HS 830629) to all countries",
+  };
+  assert.equal(factScope(old)?.full, "statuettes and other ornaments: of base metal");
+});
+
+test("scopeNotes notes each product group once per text", () => {
+  const facts = {
+    a: fact("a", 1, "USD", "2024", RICE),
+    b: fact("b", 2, "USD", "2024", RICE),
+    c: fact("c", 3, "USD", "2024", { product: "090230", product_name: "Tea, black" }),
+  };
+  const notes = scopeNotes(splitFacts("{a} then {b}, and tea {c}; {zz}.", facts));
+  assert.deepEqual(
+    notes.map((n) => n?.code ?? null),
+    ["100630", null, null, null, "090230", null, null, null],
+  );
 });
 
 test("splitFacts handles text without placeholders and placeholders at the edges", () => {

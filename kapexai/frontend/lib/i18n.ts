@@ -251,6 +251,8 @@ const en = {
   // figures in text
   dataUnavailable: "[data unavailable]",
   factAria: (value: string, n: number | undefined, label: string) => `${value}, source ${n}: ${label}`,
+  /** Beside a trade figure: the whole product group it counts, in the tariff's words. */
+  counts: (what: string) => `counts all ${what}`,
 
   // errors from the API client
   unreachable: (base: string) => `Could not reach the KapexAI server at ${base}. Is the backend running?`,

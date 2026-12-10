@@ -221,6 +221,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "trade_value",
         "partner": "all countries"
       }
@@ -240,6 +241,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "trade_value",
         "partner": "all countries"
       }
@@ -259,6 +261,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "net_weight",
         "partner": "all countries"
       }
@@ -278,6 +281,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "trade_value",
         "partner": "United Arab Emirates",
         "focus": "yes"
@@ -298,6 +302,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "trade_value",
         "partner": "United Kingdom"
       }
@@ -317,6 +322,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "trade_value",
         "partner": "Saudi Arabia"
       }
@@ -336,6 +342,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "trade_value",
         "partner": "USA"
       }
@@ -355,6 +362,7 @@
         "reporter": "India",
         "flow": "export",
         "product": "080450",
+        "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
         "measure": "trade_value",
         "partner": "Netherlands"
       }

@@ -135,6 +135,7 @@ def build():
     book = FactBook()
     for label, value, unit, period, partner in FACTS:
         tags = {"source": "sample", "reporter": "India", "flow": "export", "product": "080450",
+                "product_name": "Fruit, edible; guavas, mangoes and mangosteens, fresh or dried",
                 "measure": "net_weight" if unit == "kg" else "trade_value", "partner": partner}
         if partner == FOCUS:
             tags["focus"] = "yes"

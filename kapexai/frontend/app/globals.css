@@ -1431,6 +1431,12 @@ button {
   }
 }
 
+/* Beside a figure: the product group it counts, so the sentence cannot narrow it. */
+.fact-scope {
+  color: var(--muted);
+  font-size: 0.86em;
+}
+
 .fact-missing {
   background: var(--danger-tint);
   box-shadow: none;

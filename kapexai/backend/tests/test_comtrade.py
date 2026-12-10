@@ -126,6 +126,7 @@ def test_facts_are_tagged_for_charts():
     tags = [f.tags for f in facts.values()]
     common = {"source": "comtrade", "reporter": "India", "flow": "export", "product": "080450"}
     assert all(t.items() >= common.items() for t in tags)
+    assert all(t["product_name"] for t in tags)
     assert [(t["measure"], t["partner"]) for t in tags[:3]] == [
         ("trade_value", "all countries"), ("trade_value", "all countries"), ("net_weight", "all countries")]
     focused = [f for f in facts.values() if f.tags.get("focus") == "yes"]

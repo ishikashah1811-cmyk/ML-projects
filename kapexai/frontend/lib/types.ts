@@ -17,7 +17,10 @@ export interface Fact {
   data_period: string;
   retrieved_at: string;
   quote: string | null;
-  /** Set by the fetcher, for charts: measure, partner, focus ("yes"), reporter, flow, product. */
+  /**
+   * Set by the fetcher, for charts: measure, partner, focus ("yes"), reporter, flow, product,
+   * product_name (the product group the figure counts).
+   */
   tags: Record<string, string>;
 }
 

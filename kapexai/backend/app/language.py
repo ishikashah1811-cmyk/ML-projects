@@ -40,6 +40,10 @@ HINDI: dict[str, str] = {
     "'frozen shrimp' or 'cotton T-shirts'.":
         "हम आपके उत्पाद का व्यापार कोड नहीं ढूँढ पाए। उसे कुछ अंग्रेज़ी शब्दों में बताइए, "
         "जैसे 'frozen shrimp' या 'cotton T-shirts'।",
+    "That covers many kinds of goods, and each has its own trade code. Which do you sell? Describe "
+    "it in a few words, for example 'silver jewellery' or 'jute bags'.":
+        "इसमें कई तरह का सामान आता है, और हर एक का अपना व्यापार कोड है। आप कौन-सा सामान बेचते हैं? उसे कुछ "
+        "अंग्रेज़ी शब्दों में बताइए, जैसे 'silver jewellery' या 'jute bags'।",
     "Which country do you want to sell to?": "आप किस देश में बेचना चाहते हैं?",
     "Which country do you want to buy from?": "आप किस देश से खरीदना चाहते हैं?",
     "Not sure yet (we will show the biggest buyers)": "अभी पता नहीं (हम सबसे बड़े खरीदार देश दिखाएँगे)",
@@ -56,6 +60,8 @@ HINDI: dict[str, str] = {
     # app/planner.py and app/pipeline.py: what could not be found
     "Trade figures for your product (we could not tell which product code it is)":
         "आपके उत्पाद के व्यापार के आँकड़े (हम पता नहीं कर पाए कि उसका उत्पाद कोड कौन-सा है)",
+    "Trade figures for your service (UN Comtrade counts goods, not services)":
+        "आपकी सेवा के व्यापार के आँकड़े (UN Comtrade सिर्फ़ सामान गिनता है, सेवाएँ नहीं)",
     "Trade figures for India (the official country list could not be loaded)":
         "भारत के व्यापार के आँकड़े (देशों की आधिकारिक सूची लोड नहीं हो पाई)",
     "Live trade figures from UN Comtrade (the request failed; try again later)":

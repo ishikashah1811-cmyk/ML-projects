@@ -61,7 +61,8 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
 
 0. **Reader** (`app/reader.py`) makes one short, low-effort LLM call before anything is fetched:
    - **Scope:** is this a legal business or trade request? Off-topic and harmful requests (smuggling, sanctions evasion, counterfeits and so on) are stopped here, with a reason for the user. If the model refuses even to read a request, that counts as out of scope.
-   - **Reading:** what the request means, in English, Hindi or a mix: the path (`local`, `national`, `export`, `import`, or `unknown` when the request does not say; it is never guessed from the product), the product in plain words, the city, and countries as ISO codes ("Dubai" becomes ARE).
+   - **Reading:** what the request means, in English, Hindi or a mix: the path (`local`, `national`, `export`, `import`, or `unknown` when the request does not say; it is never guessed from the product), the product in plain words, the city and its country, and countries as ISO codes ("Dubai" becomes ARE).
+   - **Kind of product:** particular goods ("fresh mangoes"), a broad category that covers many kinds of goods ("handicrafts", "spices"), or a service ("software development"). Trade codes are for goods, so this decides what the planner does with the product.
    - Each query is read once, and the reading is cached.
    - Without an LLM (`--facts-only`), `RuleReader` matches official country names and path words ("my city", "across India", "export", शहर, निर्यात) in the text instead.
 1. **Reference lists** (`app/reference.py`) are Comtrade's official HS product codes and country lists. They are downloaded on first use and cached in `backend/.cache` for a week. If Comtrade is down, an older cached copy is used.
@@ -69,13 +70,15 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
 2. **Planner** (`app/planner.py`) looks up what the reader wrote in those lists.
    - A code that is not in the lists is dropped, never guessed.
    - When several products fit about equally well, they become choices for the user.
-   - The home country is always India. A business the reader places in another country is out of scope.
+   - The home country is always India. A business the reader places in another country is out of scope, and so is a business in the user's own city, or across a country, when that city is abroad ("open a restaurant in London"). A city abroad on an export or import is the market, not where the user is.
+   - A service has no trade code: the plan is written without trade figures, nothing is asked about the product, and its gaps say UN Comtrade counts goods, not services.
+   - A broad category is not searched (the reader's code for it would be a guess): the user is asked which goods they sell first.
    - Only export and import are looked up. A local or national plan has no product code, no country and no trade figures, so nothing is fetched.
 
    **Questionnaire** (`app/intake.py`): `POST /intake` says what was understood and what to ask.
    - When the request does not say where the user sells, that is asked first, alone: in my city, across India, export or import.
    - A local or national plan needs nothing more. The rest applies to export and import.
-   - The product is required. The user picks it from the official close matches, describes it again when nothing matched, or says "none of these" (the plan then has no trade figures).
+   - The product is required. The user picks it from the official close matches, describes it again when nothing matched (or when they named only a category such as "handicrafts"), or says "none of these" (the plan then has no trade figures).
    - When nothing matched, the website also lets the user skip the description and plan without trade figures (`product: "other"`). A service business never matches a goods code, so without this it would be asked again forever.
    - The target market is optional.
    - Every option comes from Comtrade's lists. Answers sent to `POST /plan` override the reading.
@@ -106,7 +109,7 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - It also asks once more when the verifier had to drop sentences or steps, quoting them, and keeps the plan that lost less. If that second call fails, the first plan is kept.
    - Plans with trade figures say which HS code the figures cover, since it can be broader than the user's product.
    - If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
-7. **Follow-up questions** (`app/ask.py`): `POST /ask` answers a question about a plan from its steps and facts. The answer goes through the same sentence check, so it can only quote sourced numbers; off-topic questions are declined.
+7. **Follow-up questions** (`app/ask.py`): `POST /ask` answers a question about a plan from its steps and facts. It also gets the list of changes between years that the data really holds, so "is the UAE growing?" is not answered from the all-countries total when the UAE has only one year. The answer goes through the same sentence check, so it can only quote sourced numbers; off-topic questions are declined.
 
 ## Layout
 
@@ -291,4 +294,5 @@ When the Plan schema changes, update `frontend/lib/types.ts` and rerun `python -
 - The Comtrade calls (data and reference files) are tested offline with fixtures in Comtrade's format. They have also been run once against the live API (`--check-data` and `--facts-only`).
 - Comtrade's figures stop at six-digit HS codes. A code can be broader than what the user sells: HS 080450 covers all fresh or dried mangoes, guavas and mangosteens, not only Alphonso mangoes. The labels and the plan say so.
 - Product search matches words in Comtrade's official descriptions, so trade names that do not appear there (such as "Alphonso" or "papad") rely on the reader or the user naming the product in plain words. When a product's words include one the official list never uses, the search does not pick a product on its other words alone ("lentil papad" is not lentils, "mango pickle" is not fresh mangoes): the user is asked to choose. The reader also suggests an HS code it is sure of; it is offered first among the choices, and taken without asking only when it agrees with the search's single answer.
+- Everyday names for crafts often miss the official wording: "brass statues" finds brass bars and wire, since the list says "statuettes and other ornaments, of base metal"; "incense sticks" and "leather bags" do no better. The user can pick "None of these" and plan without trade figures, or describe the goods in the list's words.
 - Small numbers written as words ("get three quotes") pass the verifier on purpose, because they are usually instructions. The prompt forbids stating data that way; the evals (step 8) should measure how often that rule is broken.

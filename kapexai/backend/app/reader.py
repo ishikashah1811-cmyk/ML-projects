@@ -64,16 +64,26 @@ example on Amazon, Flipkart or Meesho.
 - product: the goods or service in a few plain words, in English. For export and import, \
 as a customs officer would describe them, e.g. "fresh mangoes", "frozen shrimp", "cotton \
 T-shirts".
+- product_kind: "goods" for particular goods, such as fresh mangoes or cotton sarees; \
+"category" when they name only a broad group that covers many different kinds of goods, \
+such as handicrafts, spices, clothes or electronics; "service" when they sell a service, \
+such as software, tourism, consulting or tuition.
 - hs_code: the six-digit HS code of that product, only if you are sure of it, e.g. \
-"080450" for fresh mangoes. Leave it empty for services or when you are not sure. The \
-user is asked to confirm it, so never use a code for a different product that is merely \
-an ingredient or a material of theirs.
-- home_country: where the user's business is based, if they say. Leave it empty when they \
-do not say; do not assume India.
+"080450" for fresh mangoes. Leave it empty for a category or a service, or when you are \
+not sure. The user is asked to confirm it, so never use a code for a different product \
+that is merely an ingredient or a material of theirs.
+- home_country: where the user's business is based, if they say, or the country where \
+they want to open or run it (a restaurant in London is GBR). Selling to another country \
+is export, not home_country. Leave it empty when they do not say; do not assume India.
 - counterpart_country: the country they want to sell to, or buy from.
 - city: the user's city or town if they name it, e.g. "Pune", else empty.
+- city_country: the country that city is in, e.g. IND for Pune, GBR for London, else empty.
 Write countries as ISO 3166-1 alpha-3 codes. A city or region counts as its country \
 ("Dubai" is ARE, "London" is GBR)."""
+
+
+ProductKind = Literal["goods", "category", "service"]
+"""Trade codes are for goods: a broad category must be narrowed first, and a service has none."""
 
 
 class Reading(BaseModel):
@@ -81,10 +91,15 @@ class Reading(BaseModel):
     reason: str = Field(description="Shown to the user when the request is out of scope.")
     direction: Literal["local", "national", "export", "import", "unknown"]
     product: str = Field(description="The goods in a few plain words, or empty.")
+    product_kind: ProductKind = Field(
+        default="goods",
+        description="goods: particular goods. category: a broad group of many kinds of goods. "
+                    "service: a service, not goods.")
     hs_code: str = Field(default="", description="Six-digit HS code of the product if sure, or empty.")
     home_country: str = Field(description="ISO 3166-1 alpha-3 code, or empty.")
     counterpart_country: str = Field(description="ISO 3166-1 alpha-3 code, or empty.")
     city: str = Field(default="", description="The user's city or town if named, or empty.")
+    city_country: str = Field(default="", description="ISO 3166-1 alpha-3 code of that city's country, or empty.")
 
 
 class Reader(Protocol):

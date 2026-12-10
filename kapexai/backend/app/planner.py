@@ -15,7 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.language import DEFAULT_LANGUAGE, Language
-from app.reader import Reading
+from app.reader import ProductKind, Reading
 from app.reference import Country, Product, ReferenceData
 
 Direction = Literal["local", "national", "export", "import"]
@@ -33,6 +33,7 @@ OTHER_PRODUCT = "other"
 NOT_SURE = "not_sure"
 
 PRODUCT_GAP = "Trade figures for your product (we could not tell which product code it is)"
+SERVICE_GAP = "Trade figures for your service (UN Comtrade counts goods, not services)"
 HOME_GAP = "Trade figures for India (the official country list could not be loaded)"
 
 
@@ -74,7 +75,9 @@ class Intent:
     product_candidates: tuple[Product, ...] = ()
     """Several products fit about equally well: the user should pick one."""
     product_declined: bool = False
-    """The user said their product is none of the options."""
+    """The user said their product is none of the options, or sells a service: no trade figures."""
+    product_kind: ProductKind = "goods"
+    """What the reader said they sell. A category is asked about before searching."""
     direction_known: bool = True
     """False when neither the request nor an answer said where the user sells: ask."""
     product_words: str = ""
@@ -118,7 +121,10 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
     if not known and not answers.direction and foreign not in (None, home):
         known, direction = True, "export"  # a foreign market was named: selling there
     product_words = (answers.product_query or reading.product or "").strip()
-    city = (answers.city or reading.city or "").strip() or None
+    # A city abroad is the market, not where the user is (outside India is declined earlier).
+    city_abroad = bool(reading.city_country.strip()) and ref.country(reading.city_country) not in (None, home)
+    city = (answers.city or ("" if city_abroad else reading.city) or "").strip() or None
+    kind = reading.product_kind
 
     if answers.home and ref.country(answers.home) != home:
         raise UnknownAnswer(f"home '{answers.home}': KapexAI plans businesses based in India")
@@ -145,6 +151,10 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
         product = ref.product(answers.product)
         if product is None:
             raise UnknownAnswer(f"unknown product code '{answers.product}'")
+    elif kind == "service" and not answers.product_query:
+        declined = True  # trade codes are for goods: plan without figures, ask nothing
+    elif kind == "category" and not answers.product_query:
+        pass  # "handicrafts" matches nothing well: ask which goods first
     else:
         # The user's own words win, then the reader's. The raw query is never searched: words
         # like "trade" in "start a trade business" would match products by accident.
@@ -154,11 +164,13 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
                 if match.product or match.candidates:
                     product, candidates = match.product, match.candidates
                     break
-        product, candidates = _with_suggestion(product, candidates, reading, ref)
+        if kind == "goods":  # a code for a category or a service would be a guess
+            product, candidates = _with_suggestion(product, candidates, reading, ref)
 
     return Intent(query, direction, home, False, product, counterpart, candidates, declined,
-                  direction_known=known or bool(answers.direction), product_words=product_words,
-                  city=city, language=language, experience=answers.experience, stage=answers.stage)
+                  product_kind=kind, direction_known=known or bool(answers.direction),
+                  product_words=product_words, city=city, language=language,
+                  experience=answers.experience, stage=answers.stage)
 
 
 def _with_suggestion(product: Product | None, candidates: tuple[Product, ...], reading: Reading,
@@ -190,7 +202,7 @@ def intent_gaps(intent: Intent) -> list[str]:
     if not intent.trade:
         return gaps
     if intent.product is None:
-        gaps.append(PRODUCT_GAP)
+        gaps.append(SERVICE_GAP if intent.product_kind == "service" else PRODUCT_GAP)
     if intent.home is None:
         gaps.append(HOME_GAP)
     return gaps

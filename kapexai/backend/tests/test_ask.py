@@ -94,6 +94,15 @@ def test_prompt_carries_the_plan_facts_history_and_question():
     assert "<question>\nWhich documents?\n</question>\n\nWrite in plain English." in prompt
 
 
+def test_prompt_lists_the_only_trends_in_the_data():
+    # "Is the UAE growing?" must not be answered from the all-countries total.
+    prompt = build_prompt(PLAN, "Is the UAE market growing?", [])
+    assert ("<changes>\n- {f2} (2023) to {f1} (2024): rose by 15.4%. Value of India's exports of "
+            "guavas, mangoes and mangosteens (HS 080450) to all countries\n</changes>") in prompt
+    single = PLAN.model_copy(update={"facts": {"f4": PLAN.facts["f4"]}})
+    assert "<changes>\n(none: no figure has more than one period)\n</changes>" in build_prompt(single, "Growing?", [])
+
+
 def test_the_answer_follows_the_language():
     assert build_prompt(PLAN, "Which documents?", []).endswith("Write in plain English.")
     assert "simple, everyday Hindi" in build_prompt(PLAN, "Which documents?", [], language="hi")

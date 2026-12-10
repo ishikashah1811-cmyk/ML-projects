@@ -6,11 +6,11 @@ from fastapi.testclient import TestClient
 from app import ask, main, reader
 from app.draft import DraftStep, PlanDraft
 from app.generator import build_prompt
-from app.intake import DIRECTIONS
+from app.intake import CATEGORY_QUESTION, DIRECTIONS, PRODUCT_QUESTION
 from app.language import HINDI, WRITE_IN, tr
 from app.main import app, get_pipeline
 from app.pipeline import FETCH_FAILED_GAP, OutOfScope
-from app.planner import HOME_GAP, PRODUCT_GAP, build_intent
+from app.planner import HOME_GAP, PRODUCT_GAP, SERVICE_GAP, build_intent
 from app.reader import Reading
 from app.schemas import DEFAULT_DISCLAIMER, HOME_DISCLAIMER
 from app.verifier import (
@@ -30,7 +30,8 @@ DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 SHOWN = [
     *(o.label for o in DIRECTIONS),
     reader.DECLINED_REASON, reader.OUTSIDE_INDIA_REASON, ask.NO_ANSWER, ask.OFF_TOPIC,
-    PRODUCT_GAP, HOME_GAP, FETCH_FAILED_GAP, DEFAULT_DISCLAIMER, HOME_DISCLAIMER,
+    PRODUCT_QUESTION, CATEGORY_QUESTION, PRODUCT_GAP, SERVICE_GAP, HOME_GAP, FETCH_FAILED_GAP,
+    DEFAULT_DISCLAIMER, HOME_DISCLAIMER,
     DEFAULT_TITLE, *STEP_TITLES.values(), *FRAMEWORK_TITLES.values(),
     main.UNAVAILABLE, main.NO_CODE_LISTS, main.PLAN_FAILED,
 ]

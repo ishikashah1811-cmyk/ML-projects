@@ -4,7 +4,7 @@ from app.draft import DraftStep, PlanDraft
 from app.fetchers import FetchError
 from app.llm import BadOutputError, LLMError, RefusalError
 from app.pipeline import FETCH_FAILED_GAP, OutOfScope, PlanningFailed
-from app.planner import PRODUCT_GAP, Answers, UnknownAnswer
+from app.planner import PRODUCT_GAP, SERVICE_GAP, Answers, UnknownAnswer
 from app.reference import ReferenceUnavailable
 from tests.fakes import FakeFetcher, FakeReader, StaticReference, good_draft, pipeline
 
@@ -47,6 +47,44 @@ def test_a_business_outside_india_is_declined():
         p.run("export mangoes from Pakistan")
     assert fetcher.calls == [] and gen.calls == []
     assert p.intake("export mangoes from Pakistan").status == "out_of_scope"
+
+
+@pytest.mark.parametrize("direction", ["local", "national"])
+def test_a_business_in_a_city_abroad_is_declined(direction):
+    # "Open a restaurant in London": the reader may name only the city.
+    p, fetcher, gen, _ = pipeline(good_draft(), reader=FakeReader(
+        direction=direction, product="restaurant meals", city="London", city_country="GBR"))
+    assert p.intake("Open a restaurant in London").status == "out_of_scope"
+    with pytest.raises(OutOfScope, match="based in India"):
+        p.run("Open a restaurant in London")
+    assert fetcher.calls == [] and gen.calls == []
+
+
+def test_a_city_abroad_is_asked_about_before_it_is_declined():
+    p, *_ = pipeline(good_draft(), reader=FakeReader(direction="unknown", product="turmeric",
+                                                     city="Dubai", city_country="ARE"))
+    assert [q.id for q in p.intake("sell turmeric, Dubai").questions] == ["direction"]
+    assert p.intake("sell turmeric, Dubai", Answers(direction="local")).status == "out_of_scope"
+    assert p.intake("sell turmeric, Dubai", Answers(direction="export")).status != "out_of_scope"
+
+
+def test_a_city_abroad_that_is_the_market_is_fine():
+    p, fetcher, *_ = pipeline(good_draft(), reader=FakeReader(city="Dubai", city_country="ARE"))
+    intake = p.intake(MANGOES_TO_UAE)
+    assert intake.status == "ready" and intake.understood.city is None
+    p.run(MANGOES_TO_UAE)
+    assert fetcher.calls[0].product.code == "080450"
+
+
+def test_a_service_gets_a_plan_without_trade_data():
+    p, fetcher, *_ = pipeline(good_draft("Talk to buyers."), reader=FakeReader(
+        direction="export", product="software development services", product_kind="service",
+        counterpart_country="GBR"))
+    query = "Export software development services to the UK"
+    assert p.intake(query).status == "ready"
+    plan = p.run(query).plan
+    assert fetcher.calls == [] and plan.facts == {}
+    assert plan.insufficient_data[0] == SERVICE_GAP and PRODUCT_GAP not in plan.insufficient_data
 
 
 def test_a_local_business_gets_a_plan_without_trade_data():

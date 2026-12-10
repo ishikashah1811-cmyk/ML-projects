@@ -37,6 +37,12 @@ def scope_note(intent: Intent, facts: Mapping[str, Fact]) -> str | None:
     return scope_text(intent.product.code, intent.product.description, intent.language)
 
 
+def _abroad(code: str, ref: ReferenceData) -> bool:
+    """A country code from the reader that names a listed country other than India."""
+    code = code.strip()
+    return bool(code) and ref.country(code) not in (None, ref.country(INDIA))
+
+
 class PlanningFailed(RuntimeError):
     """No verified plan could be produced."""
 
@@ -103,10 +109,14 @@ class PlanPipeline:
         if not reading.in_scope:
             raise OutOfScope(tr(reading.reason, language))
         ref = self.reference.get()
-        home = reading.home_country.strip()
-        if home and ref.country(home) not in (None, ref.country(INDIA)):
+        if _abroad(reading.home_country, ref):
             raise OutOfScope(tr(OUTSIDE_INDIA_REASON, language))
-        return build_intent(query, reading, ref, answers, language)
+        intent = build_intent(query, reading, ref, answers, language)
+        # "Open a restaurant in London": a business in a city abroad, unless that city is the
+        # market of an export or import.
+        if not intent.trade and intent.direction_known and _abroad(reading.city_country, ref):
+            raise OutOfScope(tr(OUTSIDE_INDIA_REASON, language))
+        return intent
 
     def intake(self, query: str, answers: Answers | None = None,
                language: Language = DEFAULT_LANGUAGE) -> Intake:

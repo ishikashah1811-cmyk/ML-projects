@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.draft import DATA_RULE
+from app.generator import describe_changes
 from app.language import WRITE_IN, Language, tr
 from app.llm import LLM, BadOutputError, RefusalError, settings_from_env
 from app.reader import DECLINED_REASON
@@ -34,7 +35,12 @@ their plan: name the step, the document or the agency.
 
 How numbers work here:
 - Facts are listed with ids such as f1. To use one, write its placeholder, for example {f1}; \
-code puts in the sourced value. Say what the number measures.
+code puts in the sourced value. Say what the number measures, as its label does: which \
+product, which countries, which year. Do not stretch a figure beyond its label: one product's \
+exports are not a whole sector's, and exports to all countries do not show how one market is doing.
+- <changes> lists the only trends in the data, each with the series it is about. For any \
+other trend, such as whether one market is growing when only the total has two years, say \
+that the sourced data does not show it.
 - Never write a digit, a percentage, an amount or a count in words like "million" or "lakh" \
 yourself, not even in names or codes (B2B, B2C and D2C are fine). A sentence that does is \
 deleted before the user sees it.
@@ -117,8 +123,9 @@ def build_prompt(plan: Plan, question: str, history: list[Turn], feedback: str |
                  language: Language | None = None) -> str:
     facts = "\n".join(f"- {{{f.id}}}: {f.label} = {f.display()} [source: {f.source_name}]"
                       for f in plan.facts.values()) or "(none)"
+    moves = describe_changes(plan.facts) or "(none: no figure has more than one period)"
     parts = [f"<query>\n{plan.query}\n</query>", f"<plan>\n{describe_plan(plan)}\n</plan>",
-             f"<facts>\n{facts}\n</facts>"]
+             f"<facts>\n{facts}\n</facts>", f"<changes>\n{moves}\n</changes>"]
     if history:
         turns = "\n".join(f"Q: {t.question}\nA: {t.answer}" for t in history)
         parts.append(f"<conversation>\n{turns}\n</conversation>")

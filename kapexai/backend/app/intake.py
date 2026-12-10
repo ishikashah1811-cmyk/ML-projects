@@ -13,6 +13,11 @@ from app.language import tr
 from app.planner import NOT_SURE, OTHER_PRODUCT, Answers, Direction, Intent
 from app.reference import Country, ReferenceData
 
+PRODUCT_QUESTION = ("We could not match your product to a trade code. Describe it in a few words, "
+                    "for example 'frozen shrimp' or 'cotton T-shirts'.")
+CATEGORY_QUESTION = ("That covers many kinds of goods, and each has its own trade code. Which do you "
+                     "sell? Describe it in a few words, for example 'silver jewellery' or 'jute bags'.")
+
 
 class Option(BaseModel):
     value: str
@@ -118,8 +123,8 @@ def questions_for(intent: Intent, ref: ReferenceData, answers: Answers | None = 
         else:
             out.append(Question(
                 id="product_query", kind="text", required=True,
-                text=tr("We could not match your product to a trade code. Describe it in a few words, "
-                        "for example 'frozen shrimp' or 'cotton T-shirts'.", lang),
+                text=tr(CATEGORY_QUESTION if intent.product_kind == "category" and not answers.product_query
+                        else PRODUCT_QUESTION, lang),
             ))
 
     if intent.counterpart is None and not answers.market:

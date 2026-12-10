@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.advice import PROMPT_RULES, Context
+from app.advice import Context, prompt_rules
 from app.draft import DATA_RULE
 from app.generator import describe_changes
 from app.language import WRITE_IN, Language, tr
@@ -60,9 +60,7 @@ you can help with.
 
 You give business and trade guidance, not tax, customs or legal advice. Call something \
 required only when you are sure this business needs it by law; when it depends, or is \
-optional, say so. Say when to confirm something with a professional.
-
-""" + PROMPT_RULES
+optional, say so. Say when to confirm something with a professional."""
 
 LOST_FEEDBACK = (
     "The number check deleted these sentences from your answer:\n{lost}\n"
@@ -141,6 +139,7 @@ def build_prompt(plan: Plan, question: str, history: list[Turn], feedback: str |
         turns = "\n".join(f"Q: {t.question}\nA: {t.answer}" for t in history)
         parts.append(f"<conversation>\n{turns}\n</conversation>")
     parts.append(f"<question>\n{question}\n</question>")
+    parts.append(f"<mistakes_to_avoid>\n{prompt_rules(plan.direction)}\n</mistakes_to_avoid>")
     if feedback:
         parts.append(f"<previous_attempt_problems>\n{feedback}\n</previous_attempt_problems>")
     parts.append(WRITE_IN[language or plan.language])

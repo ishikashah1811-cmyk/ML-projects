@@ -6,7 +6,14 @@ import pytest
 
 from app.draft import PlanDraft
 from app.generator import SYSTEM_PROMPT, ActionPathGenerator, build_prompt
-from app.llm import DEFAULT_MODEL, FALLBACK_BETA, BadOutputError, ClaudeLLM, LLMError, RefusalError
+from app.llm import (
+    DEFAULT_MODEL,
+    FALLBACK_BETA,
+    BadOutputError,
+    ClaudeLLM,
+    LLMError,
+    RefusalError,
+)
 from app.planner import build_intent
 from app.reader import Reading
 from app.schemas import Fact
@@ -157,3 +164,11 @@ def test_a_local_prompt_has_no_trade_parts():
     assert "Path: local (selling in their own city or town in India)" in prompt
     assert "City or town: Pune" in prompt and "What they sell, in plain words: lentil papad" in prompt
     assert "HS code" not in prompt and "this path has no trade figures" in prompt
+    # The rules for trade stay out: a local shop is not sent to DGFT.
+    assert "<mistakes_to_avoid>" in prompt and "DGFT" not in prompt and "BIS" not in prompt
+
+
+def test_a_trade_prompt_lists_the_trade_mistakes():
+    prompt = build_prompt(INTENT, FACTS, [])
+    assert "BIS certification is for goods sold or imported in India" in prompt
+    assert "DGFT's current notifications" in prompt

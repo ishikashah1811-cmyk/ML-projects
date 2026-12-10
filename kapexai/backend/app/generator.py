@@ -10,7 +10,7 @@ cite them as {fact_id} placeholders. The verifier enforces that afterwards.
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from app.advice import PROMPT_RULES
+from app.advice import prompt_rules
 from app.draft import ActionPathDraft, PlanDraft
 from app.language import WRITE_IN
 from app.llm import DEFAULT_MODEL, LLM, ClaudeLLM
@@ -138,8 +138,7 @@ Importer-Exporter Code."
 - Titles and needs have no numbers and no placeholders.
 - You give business and trade guidance, not tax, customs or legal advice. Tell the user \
 when to confirm something with a professional rather than stating exact duties or rules.
-
-""" + PROMPT_RULES + "\n"
+"""
 
 
 class DraftGenerator(Protocol):
@@ -220,6 +219,7 @@ def build_prompt(intent: Intent, facts: Mapping[str, Fact], gaps: Sequence[str],
         parts.append(f"<changes>\n{moves}\n</changes>")
     if gaps:
         parts.append("<known_gaps>\n" + "\n".join(f"- {g}" for g in gaps) + "\n</known_gaps>")
+    parts.append(f"<mistakes_to_avoid>\n{prompt_rules(intent.direction)}\n</mistakes_to_avoid>")
     if feedback:
         parts.append(
             "<previous_attempt_problems>\nYour previous draft was rejected:\n"

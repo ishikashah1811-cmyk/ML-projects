@@ -146,21 +146,31 @@ def wrong_advice(text: str, context: Context = NO_CONTEXT, *, cites_fact: bool =
     return None
 
 
-PROMPT_RULES = """\
-Mistakes to avoid (each is deleted if written):
-- BIS certification is for goods sold or imported in India. Exports do not need it: the \
-buying country's rules apply.
-- A service exporter needs an IEC only to claim Foreign Trade Policy benefits. Never call \
-it required for services. There is no "Service Export Code".
-- A business in India is paid from abroad into its current account or an EEFC account. NRE \
-and NRO accounts are for non-resident Indians.
-- Exports are zero-rated under GST, not exempt.
-- A business that imports or exports food needs an FSSAI central licence, whatever its size; \
-the basic FSSAI registration is for small food businesses that sell in India.
-- Export and import bans, minimum export prices and export duties change often. Never say a \
-product has no ban or is free to export or import: tell the user to check DGFT's current \
-notifications.
-- Do not claim there is demand for something unless a fact shows it. When none does, say \
-how the user can test demand.
-- When a figure rose or fell, say so, but not why (demand, prices, competition): the data \
-does not say why."""
+TRADE = ("export", "import")
+# (paths a rule is for, the rule). A rule that does not concern the path stays out of its
+# prompt: a local shop told about export bans starts sending people to DGFT.
+_RULES = (
+    (TRADE, ("BIS certification is for goods sold or imported in India. Exports do not need it: "
+             "the buying country's rules apply.")),
+    (TRADE, ("A service exporter needs an IEC only to claim Foreign Trade Policy benefits. Never "
+             "call it required for services. There is no \"Service Export Code\".")),
+    (("export",), ("A business in India is paid from abroad into its current account or an EEFC "
+                   "account. NRE and NRO accounts are for non-resident Indians.")),
+    (("export",), "Exports are zero-rated under GST, not exempt."),
+    (TRADE, ("A business that imports or exports food needs an FSSAI central licence, whatever its "
+             "size; the basic FSSAI registration is for small food businesses that sell in India.")),
+    (TRADE, ("Export and import bans, minimum export prices and export duties change often. Never "
+             "say a product has no ban or is free to export or import: tell the user to check "
+             "DGFT's current notifications.")),
+    (("local", "national", *TRADE), ("Do not claim there is demand for something, or how big its "
+                                     "market is, unless a fact shows it. When none does, say how "
+                                     "the user can test demand.")),
+    (TRADE, ("When a figure rose or fell, say so, but not why (demand, prices, competition): the "
+             "data does not say why.")),
+)
+
+
+def prompt_rules(direction: str) -> str:
+    """The mistakes to avoid on this path, for a prompt."""
+    rules = [text for paths, text in _RULES if direction in paths]
+    return "Mistakes to avoid (each is deleted if written):\n" + "\n".join(f"- {r}" for r in rules)

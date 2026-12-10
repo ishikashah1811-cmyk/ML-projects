@@ -3,7 +3,7 @@ breaks a rule in one clause only."""
 
 import pytest
 
-from app.advice import Context, wrong_advice
+from app.advice import Context, prompt_rules, wrong_advice
 from app.draft import DraftAssessment, DraftStep, PlanDraft
 from app.schemas import Fact
 from app.verifier import VerificationReport, keep_sentences, problems, trimmed, verify
@@ -183,3 +183,17 @@ def test_the_verdict_code_name_is_taken_out_of_the_headline(verdict, headline, s
     a = DraftAssessment(verdict=verdict, headline=headline, reasons=[], risks=[])
     p, _ = plan(assessment=a)
     assert p.assessment.headline == shown
+
+
+# ---------- the rules in the prompts ----------
+
+def test_a_local_plan_is_not_told_about_export_rules():
+    local = prompt_rules("local")
+    assert "demand" in local
+    assert "DGFT" not in local and "BIS" not in local and "EEFC" not in local
+
+
+def test_trade_plans_get_the_rules_for_their_path():
+    assert "EEFC" in prompt_rules("export") and "DGFT" in prompt_rules("export")
+    assert "EEFC" not in prompt_rules("import") and "DGFT" in prompt_rules("import")
+

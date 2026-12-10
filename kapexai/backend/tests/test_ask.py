@@ -98,7 +98,8 @@ def test_prompt_carries_the_plan_facts_history_and_question():
     assert "Q: What first?\nA: Get your exporter code." in prompt
     assert "Assessment: Promising, with conditions. Worth pursuing if" in prompt
     assert "   Risk: Fresh mangoes spoil fast" in prompt
-    assert "<question>\nWhich documents?\n</question>\n\nWrite in plain English." in prompt
+    assert "<question>\nWhich documents?\n</question>" in prompt
+    assert prompt.endswith("</mistakes_to_avoid>\n\nWrite in plain English.")
 
 
 def test_prompt_lists_the_only_trends_in_the_data():
@@ -108,6 +109,17 @@ def test_prompt_lists_the_only_trends_in_the_data():
             "guavas, mangoes and mangosteens (HS 080450) to all countries\n</changes>") in prompt
     single = PLAN.model_copy(update={"facts": {"f4": PLAN.facts["f4"]}})
     assert "<changes>\n(none: no figure has more than one period)\n</changes>" in build_prompt(single, "Growing?", [])
+
+
+def _mistakes(prompt):
+    return prompt.split("<mistakes_to_avoid>")[1].split("</mistakes_to_avoid>")[0]
+
+
+def test_the_prompt_lists_the_mistakes_for_the_plan_path():
+    assert "DGFT's current notifications" in _mistakes(build_prompt(PLAN, "Any ban?", []))
+    local = PLAN.model_copy(update={"direction": "local"})
+    rules = _mistakes(build_prompt(local, "Which licences?", []))
+    assert "demand" in rules and "DGFT" not in rules
 
 
 def test_the_answer_follows_the_language():

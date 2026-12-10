@@ -122,6 +122,8 @@ def test_a_bad_clause_is_cut_and_the_rest_kept(text, kept):
     "Indian jute bags, which are mandatory for any shop in Germany, sell well.",
     # The rule is broken in the main clause.
     "An IEC is mandatory for any export from India.",
+    # The clause cites the figure that the rest rests on.
+    "Germany buys a lot of these bags, which are mandatory for any shop there ({f1}).",
 ])
 def test_no_cut_when_it_would_change_the_meaning(text):
     out, report = keep(text)

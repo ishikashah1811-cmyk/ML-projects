@@ -284,10 +284,14 @@ IMPERATIVE_RE = re.compile(
 
 def trimmed(sentence: str, ok: Callable[[str], bool]) -> str | None:
     """`sentence` without the trailing clause that breaks a rule, when what is left still
-    reads as a sentence and passes `ok`; otherwise None. The longest such head is kept."""
+    reads as a sentence and passes `ok`; otherwise None. The longest such head is kept.
+
+    A clause that cites a figure is never cut: the figure backs the rest, and the checks of
+    what a figure means need it ("US imports are sizable, a clear market ({f5})" must not
+    become "US imports are sizable.")."""
     for m in reversed(list(CLAUSE_RE.finditer(sentence))):
         head, tail = sentence[: m.start()].rstrip(" ,;:–—-"), sentence[m.start():]
-        if len(head.split()) < 3 or CONDITION_TAIL_RE.search(tail):
+        if len(head.split()) < 3 or CONDITION_TAIL_RE.search(tail) or PLACEHOLDER_RE.search(tail):
             continue
         if not (FINITE_RE.search(head) or IMPERATIVE_RE.search(head)):
             continue

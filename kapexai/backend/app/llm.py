@@ -151,10 +151,11 @@ class OpenAICompatibleLLM:
 
     def __init__(self, base_url: str | None, api_key: str | None = None, *,
                  client: httpx.Client | None = None, temperature: float = 0.2,
-                 retries: int = 2, max_wait: float = 60,
+                 retries: int = 4, max_wait: float = 60,
                  sleep: Callable[[float], None] = time.sleep) -> None:
-        """`retries` and `max_wait` (seconds) cover free tiers' per-minute limits; a longer
-        wait, such as a daily limit, is reported instead."""
+        """`retries` and `max_wait` (seconds) cover free tiers' per-minute limits: a plan written
+        twice and then a question can stay over the limit for a few tries. A longer wait, such
+        as a daily limit, is reported instead."""
         self.base_url = (base_url or "").strip().rstrip("/")
         self.api_key = (api_key or "").strip() or None
         self.client = client or httpx.Client(timeout=180)

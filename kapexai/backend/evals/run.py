@@ -11,8 +11,8 @@ For each idea it does what the website does: asks /intake, answers its questions
 follow-up question. It records what the verifier dropped, how many LLM calls it took, and whether
 the scope, the path and the product code are the expected ones.
 
-Ideas already in the output file are skipped, so a run stopped by a free tier's daily limit goes
-on from where it stopped. Next to the JSON it writes a Markdown report of every plan and answer,
+Ideas already in the output file are skipped, except those that failed, so a run stopped by a free
+tier's daily limit goes on from where it stopped. Next to the JSON it writes a Markdown report of every plan and answer,
 for a person to read: code checks numbers, figures and wording, but only a reader who knows the
 rules can tell wrong advice in plain words.
 """
@@ -147,8 +147,11 @@ def run_idea(idea: dict, pipeline: PlanPipeline, follow: FollowUp, llm: Counting
             record["dropped"] = [{"where": i.where, "reason": i.reason, "text": i.text, "lost": i.lost}
                                  for i in result.report.issues]
             if ask and idea.get("ask"):
-                reply = follow.ask(result.plan, idea["ask"], [])
-                record["ask"] = {"question": idea["ask"], "status": reply.status, "answer": reply.answer}
+                try:
+                    reply = follow.ask(result.plan, idea["ask"], [])
+                    record["ask"] = {"question": idea["ask"], "status": reply.status, "answer": reply.answer}
+                except LLMError as e:  # the plan stands; only the question failed
+                    record["ask"] = {"question": idea["ask"], "status": "failed", "answer": str(e)[:300]}
     except DailyLimit:
         raise
     except OutOfScope as e:
@@ -248,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
 
     status = 0
     for key in wanted:
-        if key in results:
+        if key in results and results[key]["outcome"] != "failed":
             continue
         print(f"--- {key}: {ideas[key]['query']}", flush=True)
         try:

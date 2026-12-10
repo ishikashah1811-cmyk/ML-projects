@@ -100,7 +100,13 @@ def answer_questions(pipeline: PlanPipeline, idea: dict, record: dict) -> Answer
             elif q.id == "product":
                 offered = [o.value for o in q.options if o.value != OTHER_PRODUCT]
                 record["offered"].append(offered)
-                update["product"] = offered[0] if offered else OTHER_PRODUCT
+                # A user knows their own product, so picks the right code when it is offered;
+                # an offer that does not put it first is noted, since a user may not know which.
+                right = [c for c in offered if c in idea["expect"].get("codes", ())]
+                if right and right[0] != offered[0]:
+                    record.setdefault("notes", []).append(
+                        f"the right code {right[0]} was offered, but after {offered[0]}")
+                update["product"] = (right or offered or [OTHER_PRODUCT])[0]
             elif q.id == "product_query":
                 if idea.get("describe") and not described:
                     update["product_query"], described = idea["describe"], True
@@ -204,6 +210,8 @@ def report(results: dict, ideas: dict) -> str:
             out += [f"**Trap to check:** {rec['trap']}", ""]
         if rec["misses"]:
             out += ["**Differs from what was expected:** " + "; ".join(rec["misses"]), ""]
+        if rec.get("notes"):
+            out += ["**Note:** " + "; ".join(rec["notes"]), ""]
         if rec["offered"]:
             out += ["Products offered: " + " | ".join(", ".join(r) or "(asked to describe; skipped)"
                                                       for r in rec["offered"]), ""]
@@ -230,7 +238,8 @@ def summary(results: dict) -> str:
     for key, r in results.items():
         flag = "FAIL " if r["outcome"] == "failed" else "MISS " if r["misses"] else "ok   "
         lines.append(f"  {flag}{key}: {r['outcome']}, {len(r.get('dropped', []))} dropped, {r['seconds']} s"
-                     + (f"  <- {'; '.join(r['misses'])}" if r["misses"] else ""))
+                     + (f"  <- {'; '.join(r['misses'])}" if r["misses"] else "")
+                     + (f"  (note: {'; '.join(r['notes'])})" if r.get("notes") else ""))
     return "\n".join(lines)
 
 

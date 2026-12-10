@@ -79,6 +79,14 @@ def test_demand_needs_a_figure():
     assert wrong_advice("Test whether there is demand for papad in Indore.") is None
 
 
+def test_a_market_size_needs_figures_the_plan_has():
+    text = "There is a sizable online market for Banarasi sarees."
+    assert wrong_advice(text, Context(direction="national"))
+    assert wrong_advice(text, Context(direction="export")) is None  # the take, backed by the figures
+    assert wrong_advice("Check whether there is a large market for sarees online.",
+                        Context(direction="national")) is None
+
+
 def test_a_reason_for_a_change():
     assert wrong_advice("Imports fell, which signals weaker demand.")
     assert wrong_advice("Exports rose, so plan your stock.") is None

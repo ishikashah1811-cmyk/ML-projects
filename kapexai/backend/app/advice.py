@@ -18,7 +18,9 @@ or a reliable summary of it:
 - A product called free of bans or restrictions. Bans, minimum export prices and export
   duties change often (onions and rice, for a start), so the plan sends the user to DGFT's
   current notifications instead.
-- Demand claimed with no figure behind it ("there is steady demand for papad in Indore").
+- Demand claimed with no figure behind it ("there is steady demand for papad in Indore"), and
+  in local and national plans, which have no figures, a market's size ("a sizable online
+  market for Banarasi sarees").
 - A reason given for a change in the figures ("imports fell, which signals weaker demand").
   The data shows that a figure moved, not why: India's solar imports fell while installations
   grew, because more panels were made in India.
@@ -87,6 +89,11 @@ DEMAND_RE = re.compile(
     r"|\blarge\s+(?:base|number)\s+of\s+(?:buyers|customers)\b",
     re.IGNORECASE,
 )
+# Local and national plans have no figures at all, so a market's size is never backed there.
+MARKET_SIZE_RE = re.compile(
+    r"\b(?:sizable|sizeable|large|big|huge|growing|strong|booming|thriving|ready|untapped)\s+(?:\w+\s+)?market\b",
+    re.IGNORECASE,
+)
 # "Find out whether there is demand" is an instruction.
 DEMAND_CHECK_RE = re.compile(
     r"\b(?:whether|if|test|tests|testing|check|checking|find\s+out|measure|see|confirm|verify|research|ask)\b",
@@ -131,6 +138,9 @@ def wrong_advice(text: str, context: Context = NO_CONTEXT, *, cites_fact: bool =
                 "so send the user to DGFT's current notifications")
     if not cites_fact and (m := DEMAND_RE.search(text)) and not DEMAND_CHECK_RE.search(text):
         return f"claims demand with no figure behind it ('{m.group(0)}')"
+    if (context.direction in ("local", "national") and (m := MARKET_SIZE_RE.search(text))
+            and not DEMAND_CHECK_RE.search(text)):
+        return f"claims a market's size with no figure behind it ('{m.group(0)}')"
     if CHANGE_RE.search(text) and (m := CAUSE_RE.search(text)):
         return f"says why a figure changed ('{m.group(0)}'), but the data only shows that it did"
     return None
@@ -145,6 +155,8 @@ it required for services. There is no "Service Export Code".
 - A business in India is paid from abroad into its current account or an EEFC account. NRE \
 and NRO accounts are for non-resident Indians.
 - Exports are zero-rated under GST, not exempt.
+- A business that imports or exports food needs an FSSAI central licence, whatever its size; \
+the basic FSSAI registration is for small food businesses that sell in India.
 - Export and import bans, minimum export prices and export duties change often. Never say a \
 product has no ban or is free to export or import: tell the user to check DGFT's current \
 notifications.

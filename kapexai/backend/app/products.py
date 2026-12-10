@@ -66,7 +66,9 @@ not brass statues, raw cotton is not cotton T-shirts, lentils are not papad.
 second-hand clothes, "statuettes" are statues, and "preparations which operate by burning" \
 include agarbatti. A code whose words differ but which covers the product fits it.
 - When the right code depends on something the user did not say, such as whether an article \
-is plated with precious metal, return each code it could be.
+is plated with precious metal, return each code it could be. Put the general code first when \
+the user did not name the species, variety or kind another code is limited to: for "frozen \
+shrimp", the code for other shrimps and prawns comes before cold-water shrimps (Pandalus).
 - When no code in the list covers the product, return an empty list. Never pick the nearest \
 one anyway: the user is asked to describe the product again."""
 

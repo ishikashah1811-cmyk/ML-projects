@@ -60,6 +60,7 @@ FALSE = {
     ],
     "rule for everyone": [
         "An IEC is mandatory for all exports from India.",
+        "An IEC is mandatory for customs clearance of any export shipment.",
         "Every exporter must register with APEDA.",
         "All exporters need an RCMC.",
         "An FSSAI licence is compulsory for any food business.",

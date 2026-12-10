@@ -122,7 +122,7 @@ UNSOURCED_PRICE_RE = re.compile(
 # register". Indian rules have exceptions (by product, turnover, state, kind of business), so a
 # plan says who needs something instead.
 UNIVERSAL_RULE_RE = re.compile(
-    r"\b(?:mandatory|compulsory|required|needed|necessary|obligatory)\s+(?:\w+\s+){0,2}?(?:for|in|on|by)\s+"
+    r"\b(?:mandatory|compulsory|required|needed|necessary|obligatory)\s+(?:\w+\s+){0,4}?(?:for|in|on|by|of)\s+"
     r"(?:any|all|every)\b"
     r"|\b(?:any|all|every)\s+(?:\w+\s+){0,2}?(?:exports?|imports?|exporters?|importers?|business(?:es)?|"
     r"sellers?|shipments?|traders?)\s+(?:must|needs?|requires?)\b"

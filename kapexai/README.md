@@ -151,6 +151,7 @@ backend/
     cli.py           try it from the terminal
     configure.py     python -m app.configure: writes the LLM settings into .env
   scripts/           make_sample_plan.py (writes frontend/mocks/sample-plan.json)
+  evals/             live test: ideas.json, run.py (results/ is not committed)
   tests/             pytest (no network, no API key needed)
 frontend/            Next.js page that renders Plan JSON
   components/        Planner (home page + the conversation), Landing (route picture, how it works),
@@ -181,6 +182,7 @@ python -m app.cli "I want to export Alphonso mangoes from India to Dubai"
 python -m app.cli --json -v "..."        # Plan JSON; -v logs what the verifier dropped
 python -m app.cli -o plan.txt "..."      # save to a file (UTF-8) instead of printing
 uvicorn app.main:app --reload            # API on http://localhost:8000 (/docs to try it)
+python -m evals.run                      # live test: 30 ideas end to end (see "Live test" below)
 ```
 
 Frontend, in a second terminal:
@@ -260,7 +262,16 @@ Both endpoints take `{"query": "...", "answers": {...}, "language": "en"}`. `lan
 5. Frontend renders Plan JSON (done)
 6. Guardrail + questionnaire (done)
 7. More frameworks and fetchers
-8. Evals (30-50 question golden set)
+8. Evals: a live test of 30 ideas (done: `backend/evals/`, see "Live test")
+
+## Live test
+
+`python -m evals.run` (from `backend/`, with the LLM key in `.env`) runs the ideas in `evals/ideas.json` through the whole pipeline with the real LLM and UN Comtrade data. They cover the four paths, services, crafts, Hinglish, requests to refuse, and "traps" where a rule is easy to get wrong (onion export curbs, worn-clothing imports, hallmarking).
+
+- For each idea it does what the website does: asks `/intake`, answers its questions as a user would (the first product offered, the idea's own description or market), makes the plan and asks one follow-up question that tempts the model to state a fee, a time, a rule or a ranking.
+- It records what the verifier dropped, the LLM calls, and whether the scope, the path and the product code match what `ideas.json` expects.
+- Results go to `evals/results/latest.json` (not committed) and a Markdown report next to it, with every plan and answer in full, for a person to read. Code checks numbers, figures and wording; only a reader who knows the rules can catch advice that is wrong in plain words, so the report is meant for that read, ideally by a chartered accountant, customs broker or exporter.
+- Ideas already in the results file are skipped. A free tier's daily limit stops the run cleanly (exit code 2); run it again later to go on. `--only id,id` runs some ideas, `--no-ask` skips the questions.
 
 ## Frontend
 

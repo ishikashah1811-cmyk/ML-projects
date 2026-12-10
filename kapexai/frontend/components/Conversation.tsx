@@ -237,6 +237,7 @@ export function StepView({ plan, numbers, steps, index, nextLabel, onNext, onBac
             <strong>{t.youNeed}:</strong> {step.needs.join(", ")}
           </p>
         )}
+        <p className="check-note">{t.checkOfficialShort}</p>
       </article>
       <Actions>
         <button type="button" className="primary" onClick={onNext}>

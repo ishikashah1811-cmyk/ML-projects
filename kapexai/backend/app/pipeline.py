@@ -16,7 +16,7 @@ from app.planner import INDIA, Answers, Intent, build_intent, intent_gaps, trade
 from app.reader import DECLINED_REASON, OUTSIDE_INDIA_REASON, LLMReader, Reader, Reading, RuleReader
 from app.reference import ReferenceData, ReferenceStore
 from app.schemas import Fact, Plan
-from app.verifier import VerificationError, VerificationReport, verify
+from app.verifier import FEEDBACK_LIMIT, VerificationError, VerificationReport, verify
 
 log = logging.getLogger(__name__)
 
@@ -24,9 +24,11 @@ FETCH_FAILED_GAP = "Live trade figures from UN Comtrade (the request failed; try
 LOST_FEEDBACK = (
     "The number check deleted these parts of your draft, so the user would not see them:\n"
     "{lost}\n"
-    "Write the whole plan again and keep that content. Refer to data only with a {{fact_id}} "
+    "Write the whole plan again and keep what was right. Refer to data only with a {{fact_id}} "
     "placeholder, and write names, standards and codes without digits (\"the ISO food safety "
-    "standard\", not its number)."
+    "standard\", not its number). State no fees, processing times, deadlines or duty rates, even "
+    "in words: say where the user can check them. Tell each figure as its label says: India's "
+    "exports or imports, for the country in the label."
 )
 
 
@@ -171,7 +173,7 @@ class PlanPipeline:
                     best = PlanResult(plan, report, intent)
                 if not report.lost:
                     break
-                feedback = LOST_FEEDBACK.format(lost=report.summary(report.lost))
+                feedback = LOST_FEEDBACK.format(lost=report.summary(report.lost, FEEDBACK_LIMIT))
                 if attempt < self.max_attempts:
                     log.info("the verifier dropped %d parts; asking the model again", len(report.lost))
                 continue

@@ -29,6 +29,12 @@ KapexAI works in English and Hindi (`app/language.py`, `frontend/lib/i18n.ts`).
 
 The LLM never types a number from data. It writes `{fact_id}` placeholders, and code swaps in the real value from a fetched `Fact`. The verifier drops anything that does not map to a fact.
 
+No false information, as far as code can check it:
+- **Numbers:** only sourced figures. Times and prices in words count as numbers too ("takes a few weeks", "free of cost", "duty-free"), since fees, processing times and duties change and are easy to get wrong: the plan says where to check them instead.
+- **What a figure means:** a sentence is dropped when it tells a figure wrongly: India's exports told as the buyer's imports, a figure for one country told as another's, "last year" for a figure that shows its own year (a saved plan is read again later), or a rise or fall the figures do not show (including a change claimed for a figure the data has for one year only).
+- **Rules:** a rule stated for every case ("mandatory for any export") is dropped, since Indian rules have exceptions. The prompt asks the model to call something required only when it is sure, to say "check with the agency" when it depends on the product or business, and to call optional registrations optional.
+- **What code cannot check:** the advice in the steps (which registration, which document, which agency) comes from the model. It cannot be checked against official sources from here, so the website says the steps are general guidance and asks users to check fees, timings and rules on the official website before they apply or pay.
+
 Nothing is hardcoded:
 - Product codes and countries come from UN Comtrade's official lists, downloaded at runtime.
 - Trade figures come from the Comtrade API.
@@ -90,6 +96,8 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    Values stay exactly as Comtrade reports them (USD, kg). Missing data becomes a gap. Each fact is tagged (measure, partner, whether it is the target market) so the website can chart it.
 4. **Generator** (`app/generator.py`) sends the LLM the path, the query, the facts (id, label, value and source) and the known gaps, and gets back an `ActionPathDraft` as JSON: a title, a take, a short summary, an assessment, and five to eight steps. The take is the adviser's view in plain words, with two or three reasons, and holds no numbers: the website says it before any figures. The assessment is the adviser's call: a verdict (promising, promising if a condition is met, hard, or not enough data to judge), a one-sentence headline, two or three reasons and the biggest risks. Each step has a description, a first action, how to tell it is done, and what it needs (documents, agencies, contacts). The prompt asks it to:
    - write plainly to "you", without filler words, and describe an agency rather than name one it is not sure exists
+   - state no fees, processing times, deadlines or duty rates, even in words, and say where to check them; call a registration required only when it is sure, say "check with the agency" when it depends on the product or business (an IEC for services, hallmarking, BIS certification), and call optional ones optional
+   - tell each figure as its label says: India's exports or imports, the country, the product as named in the code, and no year of its own
    - say what each number measures, and use each fact at most once
    - start with the facts that answer the question: the target market, the biggest buyers, the change between years
    - say when the product code is broader than the user's product
@@ -100,6 +108,10 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - It drops any sentence or claim that names an unknown fact or types a number itself. That means a digit, `%`, or a magnitude word such as million or lakh outside a placeholder. The summary, first actions and "done when" lines are checked the same way, and a "needs" item with data in it is dropped. The take and its reasons may hold no numbers at all, not even placeholders: a sentence or reason that does is dropped.
    - It drops a step that has no sentence left; steps that depended on it inherit its dependencies.
    - The assessment's headline, reasons and risks are checked sentence by sentence. For export and import, a verdict other than "not enough data to judge" must still cite a fact in its headline or a reason after that check; otherwise the whole assessment is dropped (and the pipeline asks again), because a trade call that rests on no sourced data cannot stand. Local and national plans have no figures, so their call rests on the adviser's judgement, and the website says so.
+   - Times and prices in words count as typed numbers ("a few weeks", "within a month", "free of cost", "duty-free"). A year is allowed when a figure the sentence cites is for that year.
+   - A rule stated for every case ("mandatory for any export", "all importers must") is dropped.
+   - A sentence that tells a figure wrongly is dropped (`app/figures.py`): India's exports told as the other country's imports, a figure for one country told as another's, or "last year" next to a figure. One that says figures rose when they fell, or claims a change for a figure the data has for one year only, is dropped too (`app/trends.py`).
+   - When the pipeline asks again, the prompt quotes at most six dropped parts, so it stays within a free tier's per-minute token limit.
    - The disclaimer fits the path: customs and duties are mentioned only for export and import.
    - A title that carries data falls back to a neutral title.
    - It cleans step ids, removes unknown and self dependencies, and breaks any cycle.
@@ -109,7 +121,7 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
    - It also asks once more when the verifier had to drop sentences or steps, quoting them, and keeps the plan that lost less. If that second call fails, the first plan is kept.
    - Plans with trade figures say which HS code the figures cover, since it can be broader than the user's product.
    - If a fetch fails, the plan is still produced, with the failure listed under insufficient data.
-7. **Follow-up questions** (`app/ask.py`): `POST /ask` answers a question about a plan from its steps and facts. It also gets the list of changes between years that the data really holds, so "is the UAE growing?" is not answered from the all-countries total when the UAE has only one year. The answer goes through the same sentence check, so it can only quote sourced numbers; off-topic questions are declined.
+7. **Follow-up questions** (`app/ask.py`): `POST /ask` answers a question about a plan from its steps and facts, under the same checks as the plan (no unsourced times or fees, figures told as labelled, no rule for every case). It also gets the list of changes between years that the data really holds, so "is the UAE growing?" is not answered from the all-countries total when the UAE has only one year. The answer goes through the same sentence check, so it can only quote sourced numbers; off-topic questions are declined.
 
 ## Layout
 
@@ -261,7 +273,7 @@ The website talks to the user in stages, so nobody meets a page of numbers first
    - After each round the answers go back to `/intake`, which may ask a follow-up, for example after the product is described again. A "So far" line says what is understood.
    - Then two questions of the website's own: have you done this before (in the words of the path: "Have you exported anything before?"), and is it an idea or do you already make or sell it. They go to `POST /plan` as `experience` and `stage`.
 3. **Our take.** The verdict as a badge ("Yes, this can work", "It can work, if…", "This will be hard", "Hard to say yet") and the take in plain words. "Why do you think so?" shows the reasons. No numbers.
-4. **Your steps.** One step at a time, after everything it depends on: what to do and why, what to do first, when it is done, and what it needs. Sentences with figures are left out here. Above the step, **the road** shows every step as a stop on a winding road (`components/Road.tsx`, `lib/road.ts`): the ones read so far in mint, this one in marigold with "You are here", the rest dotted. Each stop is a button that goes to that step. Where the road does not fit across (a phone, or a long plan), it runs top to bottom. "See all the steps at once" opens the full report.
+4. **Your steps.** One step at a time, after everything it depends on: what to do and why, what to do first, when it is done, and what it needs. Sentences with figures are left out here. Above the step, **the road** shows every step as a stop on a winding road (`components/Road.tsx`, `lib/road.ts`): the ones read so far in mint, this one in marigold with "You are here", the rest dotted. Each stop is a button that goes to that step. Where the road does not fit across (a phone, or a long plan), it runs top to bottom. Each step ends with "Check fees, timings and rules on the official website before you apply or pay", and the report's steps say once that they are general guidance, not legal advice. "See all the steps at once" opens the full report.
 5. **The numbers.** At most three, each with a plain sentence (`lib/stages.ts`):
    - the target market, or the biggest buyer or supplier, with its share in words ("about 1 in every 3 dollars of what India earns selling it abroad")
    - whether the market is growing, shrinking or steady, from the total of two years
@@ -269,7 +281,7 @@ The website talks to the user in stages, so nobody meets a page of numbers first
 
    Then the source and product code, **See the full report**, **Start again** and the questions box. A local or national plan ends here without numbers, and says why.
 
-**The full report** stays one click away, with "Back to the conversation" above it. **Change** in the report makes a new plan; the answers about the user are kept, so it goes straight to planning. "Sample road" opens the sample at Our take.
+**The full report** stays one click away, with "Back to the conversation" above it. **Change** in the report makes a new plan; the answers about the user are kept, so it goes straight to planning. "Sample road" opens the sample at Our take; its take, its numbers and its report each say that its figures are made up.
 
 In the full report:
 
@@ -296,3 +308,5 @@ When the Plan schema changes, update `frontend/lib/types.ts` and rerun `python -
 - Product search matches words in Comtrade's official descriptions, so trade names that do not appear there (such as "Alphonso" or "papad") rely on the reader or the user naming the product in plain words. When a product's words include one the official list never uses, the search does not pick a product on its other words alone ("lentil papad" is not lentils, "mango pickle" is not fresh mangoes): the user is asked to choose. The reader also suggests an HS code it is sure of; it is offered first among the choices, and taken without asking only when it agrees with the search's single answer.
 - Everyday names for crafts often miss the official wording: "brass statues" finds brass bars and wire, since the list says "statuettes and other ornaments, of base metal"; "incense sticks" and "leather bags" do no better. The user can pick "None of these" and plan without trade figures, or describe the goods in the list's words.
 - Small numbers written as words ("get three quotes") pass the verifier on purpose, because they are usually instructions. The prompt forbids stating data that way; the evals (step 8) should measure how often that rule is broken.
+- The advice about registrations, documents and agencies is the model's, checked only for the patterns above. It can still be wrong in ways code cannot see (for example, whether an IEC is needed for a service export). A list of these rules checked against the official sites (DGFT, GST, FSSAI, Udyam, APEDA), given to the model as sourced facts, would close most of that gap; the sites cannot be reached from the development environment yet.
+- The new wording checks are English only, while Hindi plans are paused.

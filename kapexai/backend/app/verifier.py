@@ -8,6 +8,11 @@ records why in a `VerificationReport`:
   {fact_id} placeholder. Small numbers in words ("get three quotes") are allowed, since
   they are usually instructions, not data; the prompt forbids stating data that way. The
   business-model names B2B, B2C, D2C and C2C are not counted either.
+- A year is backed when a figure the sentence cites is for that year ("{f1} in 2025").
+- A rule stated for every case ("mandatory for any export") is dropped: rules have exceptions.
+- Times and prices in words count as numbers: "takes a few weeks", "within a month", "free of
+  cost", "duty-free". Fees, processing times and duties change and are easy to get wrong, so
+  the plan names where to check them instead of stating them.
 - A step whose description loses every sentence is dropped. Steps that depended on it
   inherit its dependencies, so the order still holds. A step's first action and "done
   when" are checked the same way, but may end up empty without dropping the step.
@@ -20,7 +25,10 @@ records why in a `VerificationReport`:
   rests on no sourced data cannot stand. Local and national plans have no figures, so their
   call is the adviser's judgement, and the page says so.
 - A sentence whose words say the figures rose when the cited facts fell, or the other way
-  round ("rose from {f2} to {f1}" when f1 is lower), is dropped. See app/trends.py.
+  round ("rose from {f2} to {f1}" when f1 is lower), is dropped, and so is one that says a
+  figure rose or fell when the data has it for one year only. See app/trends.py.
+- A sentence that misstates what its figures measure is dropped: India's exports told as the
+  buyer's imports, or a figure for one country told as another's. See app/figures.py.
 - "Needs" items (documents, agencies) may not carry data or placeholders; a bad one is dropped.
 - Titles and headings may not carry data. A bad step, framework or plan title falls back
   to a neutral one; a bad group heading drops the group.
@@ -47,6 +55,7 @@ from app.schemas import (
     extract_fact_ids,
 )
 from app.language import DEFAULT_LANGUAGE, Language, tr
+from app.figures import misdescribed
 from app.trends import contradiction
 
 UNSOURCED_NUMBER_RE = re.compile(
@@ -57,6 +66,39 @@ UNSOURCED_NUMBER_RE = re.compile(
     r"|ह(?:ज\u093c?|\u095b)ार|लाख|करो(?:ड\u093c?|\u095c)|प्रतिशत|(?:फ\u093c?|\u095e)ीसदी",
     re.IGNORECASE,
 )
+# Times and prices in words are numbers too: "it takes a few weeks", "registration is free of
+# cost", "mangoes enter duty-free". They are what a model gets wrong most often, and they change,
+# so the user is sent to the official source instead. "Get three quotes" is still fine: a count
+# of things to do is an instruction, but a span of time or a price is a claim. English only,
+# while Hindi plans are paused.
+_NUMBER_WORDS = (r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|"
+                 r"thirty|forty|fifty|sixty|ninety")
+UNSOURCED_TIME_RE = re.compile(
+    rf"\b(?:a\s+few|few|several|a\s+couple\s+of|couple\s+of|{_NUMBER_WORDS})"
+    rf"(?:\s*(?:-|or|to)\s*(?:{_NUMBER_WORDS}))?(?:\s+more)?\s+(?:working\s+|business\s+|calendar\s+|full\s+)?"
+    r"(?:minutes?|hours?|days?|weeks?|fortnights?|months?|quarters?|years?)\b"
+    r"|\b(?:within|takes?|took|taking|in|for|up\s+to)\s+(?:about\s+|around\s+|roughly\s+|only\s+|just\s+|under\s+)?"
+    r"(?:a|an|one)\s+(?:hour|day|week|fortnight|month|year)\b",
+    re.IGNORECASE,
+)
+UNSOURCED_PRICE_RE = re.compile(
+    r"\bfree\s+of\s+(?:cost|charge|duty|duties|tax)\b"
+    r"|\b(?:for|is|are|it's|completely|totally)\s+free\b(?![\s-]+(?:trade|zone|sample))"
+    r"|\bat\s+no\s+(?:extra\s+)?(?:cost|charge)\b|\bno\s+(?:fees?|charges?)\b|\bcosts?\s+nothing\b"
+    r"|\bzero\s+(?:fees?|cost|duty|duties|tariffs?|tax)\b|\b(?:duty|tax|tariff)[-\s]free\b"
+    r"|\b(?:small|low|nominal|minimal)\s+(?:fees?|charges?)\b",
+    re.IGNORECASE,
+)
+# A rule stated for every case: "an IEC is mandatory for any export", "all importers must
+# register". Indian rules have exceptions (by product, turnover, state, kind of business), so a
+# plan says who needs something instead.
+UNIVERSAL_RULE_RE = re.compile(
+    r"\b(?:mandatory|compulsory|required|needed|necessary|obligatory)\s+(?:for|in|on)\s+(?:any|all|every)\b"
+    r"|\b(?:any|all|every)\s+(?:\w+\s+){0,2}?(?:exports?|imports?|exporters?|importers?|business(?:es)?|"
+    r"sellers?|shipments?|traders?)\s+(?:must|needs?|requires?)\b",
+    re.IGNORECASE,
+)
+YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
 # Business-model names with a digit in them. They never state a quantity, and Indian sellers
 # use them all the time, so they are not counted as typed numbers.
 BUSINESS_MODEL_RE = re.compile(r"(?<![\w-])(?:B2B|B2C|D2C|C2C)(?![\w-])", re.IGNORECASE)
@@ -106,9 +148,23 @@ class VerificationReport:
         """Sentences, claims, steps and notes that were dropped."""
         return [i for i in self.issues if i.lost]
 
-    def summary(self, issues: Iterable[Issue] | None = None) -> str:
-        return "\n".join(f"- {i.where}: {i.reason}: {i.text!r}"
-                         for i in (self.issues if issues is None else issues))
+    def summary(self, issues: Iterable[Issue] | None = None, limit: int | None = None) -> str:
+        """One line per issue. With `limit`, the first ones and a count of the rest, so a
+        prompt that quotes them stays within a free tier's per-minute token limit."""
+        issues = list(self.issues if issues is None else issues)
+        shown = issues if limit is None else issues[:limit]
+        lines = [f"- {i.where}: {i.reason}: {_short(i.text)!r}" for i in shown]
+        if len(issues) > len(shown):
+            lines.append(f"- and {len(issues) - len(shown)} more like these")
+        return "\n".join(lines)
+
+
+FEEDBACK_LIMIT = 6
+"""How many dropped parts a retry prompt quotes."""
+
+
+def _short(text: str, size: int = 200) -> str:
+    return text if len(text) <= size else text[: size - 1] + "…"
 
 
 class VerificationError(ValueError):
@@ -128,11 +184,21 @@ def problems(text: str, facts: Mapping[str, Fact], *, placeholders_allowed: bool
     elif unknown := [i for i in ids if i not in facts]:
         reasons.append(f"unknown fact {', '.join(unknown)}")
     bare = PLACEHOLDER_RE.sub(" ", text)
-    if m := UNSOURCED_NUMBER_RE.search(BUSINESS_MODEL_RE.sub(" ", bare)):
+    # A year is backed when a figure the sentence cites is for that year: "{f1} in 2025".
+    periods = {facts[i].data_period for i in ids if i in facts}
+    counted = YEAR_RE.sub(lambda m: " " if m.group(0) in periods else m.group(0), bare)
+    if m := UNSOURCED_NUMBER_RE.search(BUSINESS_MODEL_RE.sub(" ", counted)):
         reasons.append(f"number not backed by a fact ('{m.group(0)}')")
+    elif m := UNSOURCED_TIME_RE.search(bare):
+        reasons.append(f"time not backed by a fact ('{m.group(0)}')")
+    elif m := UNSOURCED_PRICE_RE.search(bare):
+        reasons.append(f"price not backed by a fact ('{m.group(0)}')")
+    elif m := UNIVERSAL_RULE_RE.search(bare):
+        reasons.append(f"a rule stated for every case ('{m.group(0)}'): rules have exceptions, "
+                       "so say who needs it")
     if "{" in bare or "}" in bare:
         reasons.append("malformed placeholder")
-    if not reasons and ids and (wrong := contradiction(bare, ids, facts)):
+    if not reasons and ids and (wrong := contradiction(bare, ids, facts) or misdescribed(bare, ids, facts)):
         reasons.append(wrong)
     return reasons
 

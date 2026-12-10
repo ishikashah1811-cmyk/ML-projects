@@ -106,12 +106,17 @@ def contradiction(text: str, ids: Iterable[str], facts: Mapping[str, Fact]) -> s
     """Why the words of `text` disagree with how its cited figures moved, or None.
 
     `text` is the sentence without its placeholders. A sentence with both rising and falling
-    words, or about series that moved both ways, is left alone.
+    words, or about series that moved both ways, is left alone. A sentence that says a figure
+    rose or fell when the data has it for one year only ("the UAE market is growing, at {f5}")
+    claims a change no figure shows.
     """
     rise, fall = RISE_RE.search(text), FALL_RE.search(text)
     if bool(rise) == bool(fall):
         return None
     moved = cited_directions(ids, facts)
+    word = (rise or fall).group(0)
+    if not moved and any(series_key(facts[i]) is not None for i in ids if i in facts):
+        return f"says '{word}', but the data has only one year for the figures it cites"
     if rise and moved == {"down"}:
         return f"says '{rise.group(0)}', but the figures it cites went down"
     if fall and moved == {"up"}:

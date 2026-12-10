@@ -1699,6 +1699,16 @@ button {
   color: var(--body);
 }
 
+.check-note {
+  margin-top: 10px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.step-card .check-note {
+  margin-top: 18px;
+}
+
 .next-label {
   margin-right: 4px;
   font-size: 0.72rem;

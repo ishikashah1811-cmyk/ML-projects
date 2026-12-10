@@ -72,8 +72,8 @@ DRAFT = {
          "done_when": "You know the grade and season your first buyers want.",
          "needs": ["Importer contacts in Dubai"]},
         {"id": "s2", "title": "Get your exporter code", "kind": "legal", "depends_on": ["s1"],
-         "description": "Every Indian exporter needs an Importer-Exporter Code from the Directorate "
-                        "General of Foreign Trade. It is issued online.",
+         "description": "To export goods from India, you need an Importer-Exporter Code from the "
+                        "Directorate General of Foreign Trade. You apply for it online.",
          "first_action": "Apply for an Importer-Exporter Code on the DGFT website.",
          "done_when": "You have your Importer-Exporter Code.",
          "needs": ["PAN card", "Bank account in the business name", "DGFT online account"]},

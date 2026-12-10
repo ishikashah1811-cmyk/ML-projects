@@ -35,7 +35,7 @@ def test_the_reported_sentence_is_caught():
     "Total exports fell from {f2} to {f1}.",
     "Total exports went from {f2} to {f1}.",
     "Exports declined to {f1}.",
-    "Bangladesh grew into the biggest buyer at {f4}.",  # no earlier Bangladesh figure: not judged
+    "Bangladesh is the biggest buyer, at {f4}.",
     "Exports fell to {f1}, but sales to Malaysia rose from {f8} to {f9}.",  # both words, both ways
     "Set up your business before you approach buyers in Bangladesh, the biggest at {f4}.",
 ])
@@ -52,6 +52,16 @@ def test_matching_or_unjudged_sentences_are_kept(text):
 ])
 def test_wrong_direction_is_caught(text, word):
     assert any(f"'{word}'" in r for r in problems(text, FACTS))
+
+
+@pytest.mark.parametrize("text, word", [
+    # The data has Bangladesh for one year only: no figure shows a change.
+    ("Bangladesh grew into the biggest buyer at {f4}.", "grew"),
+    ("Demand in Bangladesh is rising, with imports of {f4}.", "rising"),
+])
+def test_a_change_claimed_for_a_one_year_figure_is_caught(text, word):
+    assert problems(text, FACTS) == [
+        f"says '{word}', but the data has only one year for the figures it cites"]
 
 
 def test_a_wrong_sentence_is_dropped_and_the_rest_kept():

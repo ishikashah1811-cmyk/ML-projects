@@ -494,7 +494,9 @@ function Talk({ state, headingRef, onAnswer, onCancel, onRestart, go }: {
     return (
       <>
         <StageBar names={names} current={4} />
-        <Say text={say} headingRef={headingRef} />
+        <Say text={say} headingRef={headingRef}>
+          {state.sample && <p className="say-note">{t.sampleBanner}</p>}
+        </Say>
         <div className="talk-body">
           <EndView
             plan={plan}

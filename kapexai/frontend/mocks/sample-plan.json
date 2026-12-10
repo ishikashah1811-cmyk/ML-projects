@@ -49,7 +49,7 @@
       "id": "s2",
       "title": "Get your exporter code",
       "kind": "legal",
-      "description": "Every Indian exporter needs an Importer-Exporter Code from the Directorate General of Foreign Trade. It is issued online.",
+      "description": "To export goods from India, you need an Importer-Exporter Code from the Directorate General of Foreign Trade. You apply for it online.",
       "depends_on": [
         "s1"
       ],

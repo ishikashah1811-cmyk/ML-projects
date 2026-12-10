@@ -59,6 +59,60 @@ def test_typed_numbers_are_caught(text):
     assert any("number not backed" in r for r in problems(text, FACTS))
 
 
+@pytest.mark.parametrize("text, kind, words", [
+    ("Udyam registration often takes a few weeks.", "time", "a few weeks"),
+    ("The certificate is issued within a day.", "time", "within a day"),
+    ("Your IEC is valid for ten years.", "time", "ten years"),
+    ("Expect two to three working days for clearance.", "time", "two to three working days"),
+    ("It takes about a month to get approval.", "time", "takes about a month"),
+    ("You can apply free of cost on the portal.", "price", "free of cost"),
+    ("Udyam registration is free.", "price", "is free"),
+    ("Mangoes enter the UAE duty-free.", "price", "duty-free"),
+    ("The board charges a nominal fee.", "price", "nominal fee"),
+    ("There are no fees to apply.", "price", "no fees"),
+])
+def test_times_and_prices_in_words_are_caught(text, kind, words):
+    assert problems(text, FACTS) == [f"{kind} not backed by a fact ('{words}')"]
+
+
+@pytest.mark.parametrize("text", [
+    "Get three quotes from forwarders.", "Plan your first week of deliveries.",
+    "Ship within days of harvest.", "Use the India-UAE free trade agreement.",
+    "Offer a free sample to new buyers.", "Feel free to ask the board.", "Apply well before the season.",
+    "Keep your costs low.", "Check the current fee on the DGFT website.",
+])
+def test_instructions_without_a_time_or_price_pass(text):
+    assert problems(text, FACTS) == []
+
+
+def test_a_year_is_backed_by_a_cited_figure_for_that_year():
+    year = FACTS["f1"].data_period
+    assert problems(f"Exports were {{f1}} in {year}.", FACTS) == []
+    other = str(int(year) - 1)
+    assert problems(f"Exports were {{f1}} in {other}.", FACTS) == [f"number not backed by a fact ('{other[0]}')"]
+    assert problems(f"Exports grew in {year}.", FACTS)  # no figure cited: nothing backs it
+
+
+@pytest.mark.parametrize("text, words", [
+    ("An IEC is mandatory for any export from India.", "mandatory for any"),
+    ("It is required for all imports.", "required for all"),
+    ("These IDs are needed for any export activity.", "needed for any"),
+    ("All food exporters must register with APEDA.", "All food exporters must"),
+    ("Every business needs GST registration.", "Every business needs"),
+])
+def test_rules_stated_for_every_case_are_caught(text, words):
+    assert problems(text, FACTS) == [
+        f"a rule stated for every case ('{words}'): rules have exceptions, so say who needs it"]
+
+
+@pytest.mark.parametrize("text", [
+    "You need an IEC to export goods from India.", "Get all the documents your buyer needs.",
+    "List all costs for each tiffin.", "Check whether your product needs BIS certification.",
+])
+def test_rules_for_this_business_pass(text):
+    assert problems(text, FACTS) == []
+
+
 def test_unknown_fact_is_caught():
     assert problems("Exports were {f9}.", FACTS) == ["unknown fact f9"]
 

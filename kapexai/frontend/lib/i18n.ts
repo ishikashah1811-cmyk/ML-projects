@@ -176,6 +176,9 @@ const en = {
   closeAll: "Close all",
   startOver: "Start over",
   nextUp: "Next up",
+  checkOfficial:
+    "The steps are general guidance, not legal advice. Fees, processing times and rules change: check them on the official website, or with a chartered accountant or customs broker, before you apply or pay.",
+  checkOfficialShort: "Check fees, timings and rules on the official website before you apply or pay.",
   allDone: "All done",
   allDoneNote: "Time to make your first sale.",
   stage: (n: number) => `Stage ${n}`,

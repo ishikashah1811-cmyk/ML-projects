@@ -75,6 +75,7 @@ export function StepPath({ plan, numbers, done, onToggle, onReset }: Props) {
           </>
         )}
       </p>
+      <p className="check-note">{t.checkOfficial}</p>
 
       <ol className="timeline">
         {groups.map((group, i) => (

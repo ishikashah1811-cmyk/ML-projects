@@ -17,7 +17,7 @@ from app.language import WRITE_IN, Language, tr
 from app.llm import LLM, BadOutputError, RefusalError, settings_from_env
 from app.reader import DECLINED_REASON
 from app.schemas import VERDICT_LABELS, Plan
-from app.verifier import VerificationReport, keep_sentences
+from app.verifier import FEEDBACK_LIMIT, VerificationReport, keep_sentences
 
 log = logging.getLogger(__name__)
 
@@ -44,20 +44,27 @@ that the sourced data does not show it.
 - Never write a digit, a percentage, an amount or a count in words like "million" or "lakh" \
 yourself, not even in names or codes (B2B, B2C and D2C are fine). A sentence that does is \
 deleted before the user sees it.
-- If the question needs a number you do not have, such as a price, a duty rate or a freight \
-cost, say it is not in the sourced data and where the user can find it. Do not guess it.
+- If the question needs a number you do not have, such as a price, a duty rate, a freight \
+cost, a fee, a processing time or a deadline, say it is not in the sourced data and where \
+the user can check it, such as the agency's official website. Do not guess it, not even in \
+words: "a few weeks", "free" and "duty-free" are deleted like digits.
+- Each figure is what India reported: India's exports to a country are not that country's \
+imports. Write "India's exports to the UAE were {f5}", never "the UAE imported {f5}". Do \
+not tie a figure to a time relative to today, such as "last year": it shows its own year.
 
 Scope: answer questions about this plan, this business or this trade. For anything else, or \
 anything illegal, set in_scope to false and write one friendly sentence in answer saying what \
 you can help with.
 
-You give business and trade guidance, not tax, customs or legal advice. Say when to confirm \
-something with a professional."""
+You give business and trade guidance, not tax, customs or legal advice. Call something \
+required only when you are sure this business needs it by law; when it depends, or is \
+optional, say so. Say when to confirm something with a professional."""
 
 LOST_FEEDBACK = (
     "The number check deleted these sentences from your answer:\n{lost}\n"
-    "Answer again and keep that content: data only as {{fact_id}} placeholders, and no digits "
-    "in names or codes."
+    "Answer again and keep what was right: data only as {{fact_id}} placeholders, no digits "
+    "in names or codes, no fees, times or duties even in words (say where to check them), and "
+    "each figure told as its label says."
 )
 
 
@@ -172,7 +179,7 @@ class FollowUp:
             if len(answer) > len(best):
                 best = answer
             log.info("the number check dropped part of an answer:\n%s", report.summary(report.lost))
-            feedback = LOST_FEEDBACK.format(lost=report.summary(report.lost))
+            feedback = LOST_FEEDBACK.format(lost=report.summary(report.lost, FEEDBACK_LIMIT))
         if not best:
             return Reply(status="no_answer", answer=tr(NO_ANSWER, lang))
         return Reply(status="answered", answer=best)

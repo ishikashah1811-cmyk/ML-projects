@@ -76,6 +76,11 @@ query ──▶ reader ──▶ planner ──▶ fetchers ──▶ generator 
 2. **Planner** (`app/planner.py`) looks up what the reader wrote in those lists.
    - A code that is not in the lists is dropped, never guessed.
    - When several products fit about equally well, they become choices for the user.
+   - **Product finder** (`app/products.py`): a word search misses goods whose official description uses other words. "Brass statues" are "Statuettes and other ornaments; of base metal" (830629), and the search finds brass bars instead. So unless the word search and the reader's suggested code agree on one product, two short LLM calls are made:
+     1. The model writes a few phrases in the words of the HS nomenclature ("statuettes and other ornaments of base metal"). They are only search words.
+     2. Code searches the official list with the user's words and those phrases, and the model picks the codes that fit from that shortlist (at most three, best first), or none. A pick that is not on the shortlist is dropped, so the model cannot invent a code, and it is told that a material or an ingredient is the wrong code (brass bars are not brass statues).
+     - The product is taken without asking only when the model's single pick is also the word search's clear match. Otherwise the user confirms it from the picks; if none fit, they are asked to describe it again.
+     - Results are cached, so `/intake` and then `/plan` ask once. If the model cannot be reached (a rate limit, say), the word search's result stands, as before.
    - The home country is always India. A business the reader places in another country is out of scope, and so is a business in the user's own city, or across a country, when that city is abroad ("open a restaurant in London"). A city abroad on an export or import is the market, not where the user is.
    - A service has no trade code: the plan is written without trade figures, nothing is asked about the product, and its gaps say UN Comtrade counts goods, not services.
    - A broad category is not searched (the reader's code for it would be a guess): the user is asked which goods they sell first.
@@ -131,6 +136,7 @@ backend/
     schemas.py       Fact + Plan contract (frontend and backend both build against this)
     reference.py     Comtrade's official code lists: download, cache, product search, country lookup
     reader.py        LLM reading (scope, product, countries); RuleReader without an LLM
+    products.py      product finder: the LLM picks a trade code from real codes found by search
     planner.py       reading + lists + answers → Intent → TradeQuery list
     intake.py        questions, what we understood, the country lists
     ask.py           follow-up questions about a plan
@@ -305,7 +311,7 @@ When the Plan schema changes, update `frontend/lib/types.ts` and rerun `python -
 
 - The Comtrade calls (data and reference files) are tested offline with fixtures in Comtrade's format. They have also been run once against the live API (`--check-data` and `--facts-only`).
 - Comtrade's figures stop at six-digit HS codes. A code can be broader than what the user sells: HS 080450 covers all fresh or dried mangoes, guavas and mangosteens, not only Alphonso mangoes. The labels and the plan say so.
-- Product search matches words in Comtrade's official descriptions, so trade names that do not appear there (such as "Alphonso" or "papad") rely on the reader or the user naming the product in plain words. When a product's words include one the official list never uses, the search does not pick a product on its other words alone ("lentil papad" is not lentils, "mango pickle" is not fresh mangoes): the user is asked to choose. The reader also suggests an HS code it is sure of; it is offered first among the choices, and taken without asking only when it agrees with the search's single answer.
+- Product search matches words in Comtrade's official descriptions, so trade names that do not appear there (such as "Alphonso" or "papad") rely on the reader or the user naming the product in plain words. When a product's words include one the official list never uses, the search does not pick a product on its other words alone ("lentil papad" is not lentils, "mango pickle" is not fresh mangoes): the user is asked to choose. The reader also suggests an HS code it is sure of; when it agrees with the search's single answer, the product is taken without asking. Otherwise the product finder picks from real codes and the user confirms (without an LLM, the reader's code is offered first among the search's choices). The finder still depends on the model knowing the goods: a product it misjudges is shown as a choice the user can turn down, never taken silently.
 - Everyday names for crafts often miss the official wording: "brass statues" finds brass bars and wire, since the list says "statuettes and other ornaments, of base metal"; "incense sticks" and "leather bags" do no better. The user can pick "None of these" and plan without trade figures, or describe the goods in the list's words.
 - Small numbers written as words ("get three quotes") pass the verifier on purpose, because they are usually instructions. The prompt forbids stating data that way; the evals (step 8) should measure how often that rule is broken.
 - The advice about registrations, documents and agencies is the model's, checked only for the patterns above. It can still be wrong in ways code cannot see (for example, whether an IEC is needed for a service export). A list of these rules checked against the official sites (DGFT, GST, FSSAI, Udyam, APEDA), given to the model as sourced facts, would close most of that gap; the sites cannot be reached from the development environment yet.

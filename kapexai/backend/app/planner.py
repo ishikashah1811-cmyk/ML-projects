@@ -6,7 +6,9 @@ last two use trade data.
 
 Every product and country comes from Comtrade's official lists (app/reference.py). What the
 reader wrote is only a lookup key; anything that does not match the lists is dropped and
-asked about, never guessed.
+asked about, never guessed. When the word search and the reader's suggested code do not agree
+on one product, the product finder (app/products.py) has the model choose from real codes, and
+the user confirms its choice.
 """
 
 from dataclasses import dataclass
@@ -15,6 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.language import DEFAULT_LANGUAGE, Language
+from app.products import ProductFinder
 from app.reader import ProductKind, Reading
 from app.reference import Country, Product, ReferenceData
 
@@ -111,7 +114,10 @@ def _country(ref: ReferenceData, key: str, what: str) -> Country:
 
 
 def build_intent(query: str, reading: Reading, ref: ReferenceData,
-                 answers: Answers | None = None, language: Language = DEFAULT_LANGUAGE) -> Intent:
+                 answers: Answers | None = None, language: Language = DEFAULT_LANGUAGE,
+                 finder: ProductFinder | None = None) -> Intent:
+    """`finder` is asked about the product unless the word search and the reader's code agree.
+    Without one, or when it cannot reach the model, the word search's result stands."""
     answers = answers or Answers()
 
     known = reading.direction != "unknown"
@@ -156,21 +162,35 @@ def build_intent(query: str, reading: Reading, ref: ReferenceData,
     elif kind == "category" and not answers.product_query:
         pass  # "handicrafts" matches nothing well: ask which goods first
     else:
-        # The user's own words win, then the reader's. The raw query is never searched: words
-        # like "trade" in "start a trade business" would match products by accident.
-        for text in (answers.product_query, reading.product):
-            if text:
-                match = ref.product_index.match(text)
-                if match.product or match.candidates:
-                    product, candidates = match.product, match.candidates
-                    break
-        if kind == "goods":  # a code for a category or a service would be a guess
-            product, candidates = _with_suggestion(product, candidates, reading, ref)
+        product, candidates = _search(answers, reading, ref, kind)
+        agreed = product is not None and kind == "goods" and reading.hs_code.strip() == product.code
+        text = answers.product_query or reading.product
+        if finder is not None and text and not agreed:
+            found = finder.find(text, ref)
+            if found is not None:
+                product, candidates = found.product, found.candidates
 
     return Intent(query, direction, home, False, product, counterpart, candidates, declined,
                   product_kind=kind, direction_known=known or bool(answers.direction),
                   product_words=product_words, city=city, language=language,
                   experience=answers.experience, stage=answers.stage)
+
+
+def _search(answers: Answers, reading: Reading, ref: ReferenceData,
+            kind: ProductKind) -> tuple[Product | None, tuple[Product, ...]]:
+    """The word search over official descriptions, weighed against the reader's code."""
+    product, candidates = None, ()
+    # The user's own words win, then the reader's. The raw query is never searched: words
+    # like "trade" in "start a trade business" would match products by accident.
+    for text in (answers.product_query, reading.product):
+        if text:
+            match = ref.product_index.match(text)
+            if match.product or match.candidates:
+                product, candidates = match.product, match.candidates
+                break
+    if kind == "goods":  # a code for a category or a service would be a guess
+        product, candidates = _with_suggestion(product, candidates, reading, ref)
+    return product, candidates
 
 
 def _with_suggestion(product: Product | None, candidates: tuple[Product, ...], reading: Reading,

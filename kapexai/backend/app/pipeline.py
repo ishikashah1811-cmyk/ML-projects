@@ -13,7 +13,15 @@ from app.language import DEFAULT_LANGUAGE, Language, tr
 from app.language import scope_note as scope_text
 from app.llm import BadOutputError, LLMError, RefusalError, settings_from_env
 from app.planner import INDIA, Answers, Intent, build_intent, intent_gaps, trade_queries
-from app.reader import DECLINED_REASON, OUTSIDE_INDIA_REASON, LLMReader, Reader, Reading, RuleReader
+from app.products import LLMProductFinder, ProductFinder
+from app.reader import (
+    DECLINED_REASON,
+    OUTSIDE_INDIA_REASON,
+    LLMReader,
+    Reader,
+    Reading,
+    RuleReader,
+)
 from app.reference import ReferenceData, ReferenceStore
 from app.schemas import Fact, Plan
 from app.verifier import FEEDBACK_LIMIT, VerificationError, VerificationReport, verify
@@ -92,13 +100,15 @@ class PlanResult:
 
 class PlanPipeline:
     def __init__(self, fetcher: TradeFetcher, generator: DraftGenerator, *, reader: Reader | None,
-                 reference: ReferenceSource, max_attempts: int = 2):
-        """`reader=None` reads queries with simple rules and no LLM (no scope check)."""
+                 reference: ReferenceSource, max_attempts: int = 2, finder: ProductFinder | None = None):
+        """`reader=None` reads queries with simple rules and no LLM (no scope check).
+        `finder=None` matches products by the word search alone."""
         self.fetcher = fetcher
         self.generator = generator
         self.reader = reader
         self.reference = reference
         self.max_attempts = max_attempts
+        self.finder = finder
 
     def read(self, query: str) -> Reading:
         reader = self.reader or RuleReader(self.reference.get())
@@ -113,7 +123,7 @@ class PlanPipeline:
         ref = self.reference.get()
         if _abroad(reading.home_country, ref):
             raise OutOfScope(tr(OUTSIDE_INDIA_REASON, language))
-        intent = build_intent(query, reading, ref, answers, language)
+        intent = build_intent(query, reading, ref, answers, language, self.finder)
         # "Open a restaurant in London": a business in a city abroad, unless that city is the
         # market of an export or import.
         if not intent.trade and intent.direction_known and _abroad(reading.city_country, ref):
@@ -198,7 +208,8 @@ def default_pipeline(*, use_llm: bool = True) -> PlanPipeline:
     generator = ActionPathGenerator(s.llm, model=s.plan_model, effort=s.plan_effort,
                                     max_tokens=s.plan_max_tokens)
     reader = LLMReader(s.llm, model=s.reader_model, effort=s.reader_effort, max_tokens=s.reader_max_tokens)
-    return PlanPipeline(ComtradeFetcher(), generator, reader=reader, reference=reference)
+    finder = LLMProductFinder(s.llm, model=s.reader_model, effort=s.reader_effort)
+    return PlanPipeline(ComtradeFetcher(), generator, reader=reader, reference=reference, finder=finder)
 
 
 class _NoGenerator:
